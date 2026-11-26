@@ -6,6 +6,7 @@
          invite_to_room/3,
          change_room_config/3,
          change_affiliation/4,
+         set_user_affiliation/3,
          send_message/3,
          send_message/4,
          delete_room/2,
@@ -88,6 +89,16 @@ change_affiliation(RoomJID, SenderJID, RecipientJID, Op) ->
     M = #{user => SenderJID, room => RoomJID, recipient => RecipientJID, op => Op},
     fold(M, [fun check_user/1, fun check_muc_domain/1, fun get_user_aff/1,
              fun check_aff_permission/1, fun do_change_affiliation/1]).
+
+%% Changes the affiliation of a room occupant on behalf of no occupant;
+%% returns the users whose affiliation changed
+-spec set_user_affiliation(jid:jid(), jid:jid(), aff()) ->
+          {ok, aff_users()} |
+          {muc_server_not_found | room_not_found | not_room_member | not_allowed, iolist()}.
+set_user_affiliation(RoomJID, UserJID, Aff) ->
+    M = #{user => UserJID, room => RoomJID, new_aff => Aff},
+    fold(M, [fun check_muc_domain/1, fun get_user_aff/1, fun check_aff_differs/1,
+             fun do_set_user_affiliation/1]).
 
 -spec send_message(jid:jid(), jid:jid(), binary()) ->
     {ok | user_not_found | muc_server_not_found | room_not_found | not_room_member, iolist()}.
@@ -297,6 +308,31 @@ do_change_affiliation(#{user := SenderJID, room := RoomJID, recipient := Recipie
       mongoose_acc:new(S, RoomJID, iq(jid:to_binary(S), jid:to_binary(RoomJID),
                                          <<"set">>, [Changes]), ?LOCATION)),
     {ok, "Affiliation change request sent successfully"}.
+
+check_aff_differs(#{aff := Aff, new_aff := Aff}) -> {ok, []};
+check_aff_differs(M) -> M.
+
+do_set_user_affiliation(#{user := UserJID, room := RoomJID, new_aff := Aff, muc_host_type := HostType}) ->
+    RoomBin = jid:to_binary(RoomJID),
+    UserBin = jid:to_binary(jid:to_bare(UserJID)),
+    Changes = query(?NS_MUC_LIGHT_AFFILIATIONS, [affiliate(UserBin, mod_muc_light_utils:aff2b(Aff))]),
+    %% room_new_affiliations handlers read the requested changes from the acc element
+    Acc = mongoose_acc:new(#{location => ?LOCATION, lserver => RoomJID#jid.lserver, host_type => HostType,
+                             element => iq(RoomBin, RoomBin, <<"set">>, [Changes]),
+                             from_jid => RoomJID, to_jid => RoomJID}),
+    case mod_muc_light:change_room_affiliations(RoomJID, [{jid:to_lus(UserJID), Aff}], Acc) of
+        {ok, AffUsersChanged} ->
+            {ok, AffUsersChanged};
+        {error, not_exists} ->
+            ?ROOM_NOT_FOUND_RESULT;
+        {error, item_not_found} ->
+            ?USER_NOT_ROOM_MEMBER_RESULT;
+        %% A concurrent request has already made this change
+        {error, {bad_request, <<"Meaningless change">>}} ->
+            {ok, []};
+        {error, {bad_request, Msg}} ->
+            {not_allowed, Msg}
+    end.
 
 do_send_message(#{user := SenderJID, room := RoomJID, children := Children, attrs := ExtraAttrs}) ->
     SenderBare = jid:to_bare(SenderJID),

@@ -21,6 +21,8 @@ execute(_Ctx, _Obj, <<"deleteRoom">>, Args) ->
     delete_room(Args);
 execute(_Ctx, _Obj, <<"kickUser">>, Args) ->
     kick_user(Args);
+execute(_Ctx, _Obj, <<"setUserAffiliation">>, Args) ->
+    set_user_affiliation(Args);
 execute(_Ctx, _Obj, <<"sendMessageToRoom">>, Args) ->
     send_msg_to_room(Args);
 execute(_Ctx, _Obj, <<"setBlockingList">>, Args) ->
@@ -66,6 +68,15 @@ invite_user(#{<<"room">> := RoomJID, <<"sender">> := SenderJID,
 kick_user(#{<<"room">> := RoomJID, <<"user">> := UserJID}) ->
     Result = mod_muc_light_api:change_affiliation(RoomJID, UserJID, UserJID, remove),
     format_result(Result, #{user => jid:to_binary(UserJID)}).
+
+-spec set_user_affiliation(map()) -> {ok, [{ok, map()}]} | {error, resolver_error()}.
+set_user_affiliation(#{<<"room">> := RoomJID, <<"user">> := UserJID, <<"affiliation">> := Aff}) ->
+    case mod_muc_light_api:set_user_affiliation(RoomJID, UserJID, Aff) of
+        {ok, AffUsers} ->
+            {ok, [make_ok_user(AffUser) || AffUser <- AffUsers]};
+        Err ->
+            make_error(Err, #{room => jid:to_binary(RoomJID), user => jid:to_binary(UserJID)})
+    end.
 
 -spec send_msg_to_room(map()) -> {ok, binary()} | {error, resolver_error()}.
 send_msg_to_room(#{<<"room">> := RoomJID, <<"from">> := FromJID, <<"body">> := Message}) ->
