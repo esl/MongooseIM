@@ -56,6 +56,11 @@
          deny_config_change_that_conflicts_with_schema/1,
          assorted_config_doesnt_lead_to_duplication/1,
          remove_and_add_users/1,
+         change_room_affiliations_promote/1,
+         change_room_affiliations_remove/1,
+         change_room_affiliations_absent_user/1,
+         change_room_affiliations_meaningless/1,
+         change_room_affiliations_no_room/1,
          multiple_owner_change/1,
          explicit_owner_change/1,
          explicit_owner_handover/1,
@@ -188,6 +193,11 @@ groups() ->
                               deny_config_change_that_conflicts_with_schema,
                               assorted_config_doesnt_lead_to_duplication,
                               remove_and_add_users,
+                              change_room_affiliations_promote,
+                              change_room_affiliations_remove,
+                              change_room_affiliations_absent_user,
+                              change_room_affiliations_meaningless,
+                              change_room_affiliations_no_room,
                               explicit_owner_change,
                               explicit_owner_handover,
                               multiple_owner_change,
@@ -883,6 +893,46 @@ remove_and_add_users(Config) ->
             assert_cache_hit_event(TS, 1, room_bin_jid(?ROOM))
         end).
 
+change_room_affiliations_promote(Config) ->
+    escalus:story(Config, [{alice, 1}, {bob, 1}, {kate, 1}], fun(Alice, Bob, Kate) ->
+            {ok, Changed} = change_room_affiliations(?ROOM, [{muc_light_helper:to_lus(Bob, Config), owner}]),
+            Expected = [{muc_light_helper:to_lus(Alice, Config), member},
+                        {muc_light_helper:to_lus(Bob, Config), owner}],
+            ?assertEqual(lists:sort(Expected), lists:sort(Changed)),
+            verify_aff_bcast([{Alice, member}, {Bob, owner}, {Kate, member}],
+                             [{Bob, owner}, {Alice, member}]),
+            verify_no_more_stanzas([Alice, Bob, Kate])
+        end).
+
+change_room_affiliations_remove(Config) ->
+    escalus:story(Config, [{alice, 1}, {bob, 1}, {kate, 1}], fun(Alice, Bob, Kate) ->
+            BobUS = muc_light_helper:to_lus(Bob, Config),
+            ?assertEqual({ok, [{BobUS, none}]}, change_room_affiliations(?ROOM, [{BobUS, none}])),
+            verify_aff_bcast([{Alice, owner}, {Kate, member}], [{Bob, none}]),
+            verify_no_more_stanzas([Alice, Bob, Kate])
+        end).
+
+change_room_affiliations_absent_user(Config) ->
+    escalus:story(Config, [{alice, 1}, {bob, 1}, {kate, 1}], fun(Alice, Bob, Kate) ->
+            {_, Server} = muc_light_helper:to_lus(Alice, Config),
+            {ok, AffUsers, _} = get_aff_users(),
+            ?assertEqual({error, item_not_found},
+                         change_room_affiliations(?ROOM, [{{<<"absent">>, Server}, owner}])),
+            ?assertEqual({ok, AffUsers, ver(1)}, get_aff_users()),
+            verify_no_more_stanzas([Alice, Bob, Kate])
+        end).
+
+change_room_affiliations_meaningless(Config) ->
+    escalus:story(Config, [{alice, 1}, {bob, 1}, {kate, 1}], fun(Alice, Bob, Kate) ->
+            ?assertEqual({error, {bad_request, <<"Meaningless change">>}},
+                         change_room_affiliations(?ROOM, [{muc_light_helper:to_lus(Bob, Config), member}])),
+            verify_no_more_stanzas([Alice, Bob, Kate])
+        end).
+
+change_room_affiliations_no_room(Config) ->
+    ?assertEqual({error, not_exists},
+                 change_room_affiliations(<<"no-such-room">>, [{muc_light_helper:to_lus(bob, Config), owner}])).
+
 multiple_owner_change(Config) ->
     escalus:story(Config, [{alice, 1}, {bob, 1}, {kate, 1}], fun(Alice, Bob, Kate) ->
             AffUsersChanges2 = [{Bob, owner}],
@@ -1185,6 +1235,20 @@ disco_items_verify_fun(JidList) ->
         SortedResult = SortedExptected
     end.
 
+
+change_room_affiliations(Room, Changes) ->
+    Acc = rpc(mim(), mongoose_acc, new, [#{location => #{mfa => {?MODULE, ?FUNCTION_NAME, ?FUNCTION_ARITY},
+                                                         line => ?LINE, file => ?FILE},
+                                           lserver => ?MUCHOST, host_type => host_type()}]),
+    rpc(mim(), mod_muc_light, change_room_affiliations, [jid:make_bare(Room, ?MUCHOST), Changes, Acc]).
+
+get_aff_users() ->
+    rpc(mim(), mod_muc_light_db_backend, get_aff_users, [host_type(), {?ROOM, ?MUCHOST}]).
+
+%% Gives a stray stanza (e.g. an IQ result) time to arrive
+verify_no_more_stanzas(Users) ->
+    timer:sleep(200),
+    verify_no_stanzas(Users).
 
 -spec verify_no_stanzas(Users :: [escalus:client()]) -> ok.
 verify_no_stanzas(Users) ->

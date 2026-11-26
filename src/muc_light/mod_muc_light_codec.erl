@@ -9,7 +9,7 @@
 -author('piotr.nosek@erlang-solutions.com').
 
 %% API
--export([decode/4, encode/5, encode_error/5]).
+-export([decode/4, encode/5, encode_error/5, bcast_aff_change/6]).
 
 -include("mongoose.hrl").
 -include("jlib.hrl").
@@ -98,6 +98,14 @@ encode(OtherCase, Sender, RoomBareJid, HandleFun, Acc) ->
             IQRes = make_iq_result(FromBin, jid:to_binary(Sender), ID, XMLNS, Els),
             HandleFun(FromJID, Sender, IQRes)
     end.
+
+%% Notifies old and new occupants about an affiliation change; sends no IQ result
+-spec bcast_aff_change(Affs :: affiliations_req_props(), OldAffUsers :: aff_users(),
+                       NewAffUsers :: aff_users(), RoomBareJid :: jid:jid(),
+                       HandleFun :: encoded_packet_handler(), Acc :: mongoose_acc:t()) -> ok.
+bcast_aff_change(Affs, OldAffUsers, NewAffUsers, RoomBareJid, HandleFun, Acc) ->
+    {RoomJID, RoomBin} = jids_from_room_with_resource(RoomBareJid, <<>>),
+    bcast_aff_change(Affs, OldAffUsers, NewAffUsers, RoomJID, RoomBin, HandleFun, Acc).
 
 get_sender_aff(Users, US) ->
     case lists:keyfind(US, 1, Users) of
@@ -333,25 +341,7 @@ encode_iq({get, #info{ version = Version } = Info},
     {reply, ?NS_MUC_LIGHT_INFO, InfoEls, Info#info.id};
 encode_iq({set, #affiliations{} = Affs, OldAffUsers, NewAffUsers},
           _Sender, RoomJID, RoomBin, HandleFun, Acc) ->
-    Attrs = #{<<"id">> => Affs#affiliations.id,
-              <<"type">> => <<"groupchat">>,
-              <<"from">> => RoomBin},
-
-    AllAffsEls = [ aff_user_to_el(AffUser) || AffUser <- Affs#affiliations.aff_users ],
-    VersionEl = kv_to_el(<<"version">>, Affs#affiliations.version),
-    NotifForCurrentNoPrevVersion = [ VersionEl | AllAffsEls ],
-    MsgForArch = #xmlel{ name = <<"message">>, attrs = Attrs,
-                         children = msg_envelope(?NS_MUC_LIGHT_AFFILIATIONS,
-                                                 NotifForCurrentNoPrevVersion) },
-    EventData = room_event(Acc, RoomJID),
-    HostType = mod_muc_light_utils:acc_to_host_type(Acc),
-    #xmlel{children = FinalChildrenForCurrentNoPrevVersion}
-        = mongoose_hooks:filter_room_packet(HostType, MsgForArch, EventData),
-    FinalChildrenForCurrent = inject_prev_version(FinalChildrenForCurrentNoPrevVersion,
-                                                  Affs#affiliations.prev_version),
-    bcast_aff_messages(RoomJID, OldAffUsers, NewAffUsers, Attrs, VersionEl,
-                       FinalChildrenForCurrent, HandleFun),
-
+    bcast_aff_change(Affs, OldAffUsers, NewAffUsers, RoomJID, RoomBin, HandleFun, Acc),
     {reply, Affs#affiliations.id};
 encode_iq({get, #blocking{} = Blocking},
           _Sender, _RoomJID, _RoomBin, _HandleFun, _Acc) ->
@@ -415,6 +405,29 @@ encode_iq({set, #config{} = Config, AffUsers},
       end, AffUsers),
 
     {reply, Config#config.id}.
+
+-spec bcast_aff_change(Affs :: affiliations_req_props(), OldAffUsers :: aff_users(),
+                       NewAffUsers :: aff_users(), RoomJID :: jid:jid(), RoomBin :: binary(),
+                       HandleFun :: encoded_packet_handler(), Acc :: mongoose_acc:t()) -> ok.
+bcast_aff_change(Affs, OldAffUsers, NewAffUsers, RoomJID, RoomBin, HandleFun, Acc) ->
+    Attrs = #{<<"id">> => Affs#affiliations.id,
+              <<"type">> => <<"groupchat">>,
+              <<"from">> => RoomBin},
+
+    AllAffsEls = [ aff_user_to_el(AffUser) || AffUser <- Affs#affiliations.aff_users ],
+    VersionEl = kv_to_el(<<"version">>, Affs#affiliations.version),
+    NotifForCurrentNoPrevVersion = [ VersionEl | AllAffsEls ],
+    MsgForArch = #xmlel{ name = <<"message">>, attrs = Attrs,
+                         children = msg_envelope(?NS_MUC_LIGHT_AFFILIATIONS,
+                                                 NotifForCurrentNoPrevVersion) },
+    EventData = room_event(Acc, RoomJID),
+    HostType = mod_muc_light_utils:acc_to_host_type(Acc),
+    #xmlel{children = FinalChildrenForCurrentNoPrevVersion}
+        = mongoose_hooks:filter_room_packet(HostType, MsgForArch, EventData),
+    FinalChildrenForCurrent = inject_prev_version(FinalChildrenForCurrentNoPrevVersion,
+                                                  Affs#affiliations.prev_version),
+    bcast_aff_messages(RoomJID, OldAffUsers, NewAffUsers, Attrs, VersionEl,
+                       FinalChildrenForCurrent, HandleFun).
 
 encode_set_config(Config, RoomBin) ->
     Attrs = #{<<"id">> => Config#config.id,
