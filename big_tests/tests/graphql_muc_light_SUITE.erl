@@ -85,6 +85,7 @@ user_muc_light_tests() ->
      user_invite_user_errors,
      user_delete_room,
      user_kick_user,
+     user_kick_user_last_owner_refused,
      user_send_message_to_room,
      user_send_message_to_room_errors,
      user_get_room_messages_muc_light_or_mam_not_configured,
@@ -357,7 +358,8 @@ init_per_testcase(admin_list_rooms_schema_without_roomname = TC, Config) ->
 init_per_testcase(admin_set_user_affiliation_multiple_owners = TC, Config) ->
     restart_muc_light(#{allow_multiple_owners => true}),
     escalus:init_per_testcase(TC, Config);
-init_per_testcase(admin_set_user_affiliation_last_owner_refused = TC, Config) ->
+init_per_testcase(TC, Config) when TC =:= admin_set_user_affiliation_last_owner_refused;
+                                    TC =:= user_kick_user_last_owner_refused ->
     restart_muc_light(#{promote_on_last_owner_leave => false}),
     escalus:init_per_testcase(TC, Config);
 init_per_testcase(TC, Config) ->
@@ -367,6 +369,7 @@ init_per_testcase(TC, Config) ->
 end_per_testcase(TC, Config) when TC =:= admin_list_rooms_schema_without_roomname;
                                   TC =:= admin_set_user_affiliation_multiple_owners;
                                   TC =:= admin_set_user_affiliation_last_owner_refused;
+                                  TC =:= user_kick_user_last_owner_refused;
                                   TC =:= admin_set_user_affiliation_over_occupant_limit ->
     dynamic_modules:ensure_modules(domain_helper:host_type(), required_modules(suite)),
     escalus:end_per_testcase(TC, Config);
@@ -638,7 +641,23 @@ user_kick_user_story(Config, Alice, Bob) ->
     {ok, _} = invite_user(RoomJID, AliceBin, BobBin),
     Res3 = user_kick_user(Alice, jid:to_binary(RoomJID), BobBin, Config),
     ?assertNotEqual(nomatch, binary:match(get_ok_value(?KICK_USER_PATH, Res3), <<"successfully">>)),
+    ?assertEqual(1, length(get_room_aff(RoomJID))),
+    % Owner cannot kick a user who is not in the room
+    Res4 = user_kick_user(Alice, jid:to_binary(RoomJID), BobBin, Config),
+    ?assertEqual(<<"not_room_member">>, get_err_code(Res4)),
     ?assertEqual(1, length(get_room_aff(RoomJID))).
+
+user_kick_user_last_owner_refused(Config) ->
+    escalus:fresh_story_with_config(Config, [{alice, 1}, {bob, 1}],
+                                    fun user_kick_user_last_owner_refused_story/3).
+
+user_kick_user_last_owner_refused_story(Config, Alice, Bob) ->
+    RoomJID = create_room_with_member(Config, Alice, Bob),
+    Res = user_kick_user(Alice, jid:to_binary(RoomJID), null, Config),
+    ?assertEqual(<<"not_allowed">>, get_err_code(Res)),
+    ?assertNotEqual(nomatch, binary:match(get_err_msg(Res), <<"Cannot remove the last owner">>)),
+    ?assertEqual(2, length(get_room_aff(RoomJID))),
+    assert_no_stanzas([Alice, Bob]).
 
 user_send_message_to_room(Config) ->
     escalus:fresh_story_with_config(Config, [{alice, 1}, {bob, 1}],
@@ -1407,17 +1426,17 @@ admin_kick_user(Config) ->
     escalus:fresh_story_with_config(Config, [{alice, 1}, {bob, 1}], fun admin_kick_user_story/3).
 
 admin_kick_user_story(Config, Alice, Bob) ->
-    AliceBin = escalus_client:short_jid(Alice),
     BobBin = escalus_client:short_jid(Bob),
-    MUCServer = ?config(muc_light_host, Config),
-    RoomName = <<"first room">>,
-    {ok, #{jid := RoomJID}} = create_room(MUCServer, RoomName, <<"subject">>, AliceBin),
-    {ok, _} = invite_user(RoomJID, AliceBin, BobBin),
-    ?assertEqual(2, length(get_room_aff(RoomJID))),
+    RoomJID = create_room_with_member(Config, Alice, Bob),
     Res = kick_user(jid:to_binary(RoomJID), BobBin, Config),
     ?assertNotEqual(nomatch, binary:match(get_ok_value(?KICK_USER_PATH, Res),
                                           <<"successfully">>)),
-    ?assertEqual(1, length(get_room_aff(RoomJID))).
+    ?assertEqual(1, length(get_room_aff(RoomJID))),
+    muc_light_helper:verify_aff_bcast([{Alice, owner}], [{Bob, none}]),
+    % The kicked user gets no IQ result for a request they did not send
+    assert_no_stanzas([Alice, Bob]),
+    Res2 = kick_user(jid:to_binary(RoomJID), BobBin, Config),
+    ?assertEqual(<<"not_room_member">>, get_err_code(Res2)).
 
 admin_set_user_affiliation(Config) ->
     escalus:fresh_story_with_config(Config, [{alice, 1}, {bob, 1}],
@@ -1530,6 +1549,9 @@ admin_set_user_affiliation_last_owner_refused_story(Config, Alice, Bob) ->
          ?assertEqual(<<"not_allowed">>, get_err_code(Res), Aff),
          ?assertNotEqual(nomatch, binary:match(get_err_msg(Res), <<"Cannot remove the last owner">>), Aff)
      end || Aff <- [<<"MEMBER">>, <<"NONE">>]],
+    % Kicking the owner is refused in the same way
+    KickRes = kick_user(RoomBin, escalus_client:short_jid(Alice), Config),
+    ?assertEqual(<<"not_allowed">>, get_err_code(KickRes)),
     ?assertEqual(room_users([{Alice, <<"OWNER">>}, {Bob, <<"MEMBER">>}]),
                  list_sorted_room_users(RoomBin, Config)),
     assert_no_stanzas([Alice, Bob]),

@@ -66,8 +66,8 @@ invite_user(#{<<"room">> := RoomJID, <<"sender">> := SenderJID,
 
 -spec kick_user(map()) -> {ok, binary()} | {error, resolver_error()}.
 kick_user(#{<<"room">> := RoomJID, <<"user">> := UserJID}) ->
-    Result = mod_muc_light_api:change_affiliation(RoomJID, UserJID, UserJID, remove),
-    format_result(Result, #{user => jid:to_binary(UserJID)}).
+    Result = mod_muc_light_api:kick_user(#{room => RoomJID, recipient => UserJID}),
+    format_result(Result, #{room => jid:to_binary(RoomJID), user => jid:to_binary(UserJID)}).
 
 -spec set_user_affiliation(map()) -> {ok, [{ok, map()}]} | {error, resolver_error()}.
 set_user_affiliation(#{<<"room">> := RoomJID, <<"user">> := UserJID, <<"affiliation">> := Aff}) ->
