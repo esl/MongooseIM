@@ -158,7 +158,7 @@ change_room_config(UserJid, RoomID, MUCLightDomain, ConfigReq, Acc1) ->
             E
     end.
 
-%% Changes affiliations of users who are already in the room, on behalf of no occupant
+%% Changes affiliations of users who are already in the room
 -spec change_room_affiliations(RoomJID :: jid:jid(), AffUsersChanges :: aff_users(),
                                Acc :: mongoose_acc:t()) ->
     {ok, AffUsersChanged :: aff_users()}

@@ -83,7 +83,6 @@ change_room_config(RoomJID, UserJID, Config) ->
     M = #{user => UserJID, room => RoomJID, config => Config},
     fold(M, [fun check_user/1, fun check_muc_domain/1, fun do_change_room_config/1]).
 
-%% Removes a room occupant on behalf of no occupant
 -spec kick_user(#{room := jid:jid(), recipient := jid:jid(), _ => _}) ->
           {ok | muc_server_not_found | room_not_found | not_room_member | not_allowed, iolist()}.
 kick_user(#{room := RoomJID, recipient := RecipientJID}) ->
@@ -101,8 +100,7 @@ kick_user(RoomJID, SenderJID, RecipientJID) ->
     fold(M, [fun check_user/1, fun check_muc_domain/1, fun get_user_aff/1,
              fun check_kick_permission/1, fun kick_user/1]).
 
-%% Changes the affiliation of a room occupant on behalf of no occupant;
-%% returns the users whose affiliation changed
+%% Returns the users whose affiliation changed
 -spec set_user_affiliation(jid:jid(), jid:jid(), aff()) ->
           {ok, aff_users()} |
           {muc_server_not_found | room_not_found | not_room_member | not_allowed, iolist()}.
