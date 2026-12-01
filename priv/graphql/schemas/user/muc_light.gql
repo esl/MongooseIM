@@ -16,6 +16,9 @@ type MUCLightUserMutation @protected @use(modules: ["mod_muc_light"]){
   "Kick a user from a MUC Light room"
   kickUser(room: BareJID!, user: JID): String
     @use(args: ["room"])
+  "Set the affiliation of a user who is in a MUC Light room. Returns the users whose affiliation changed"
+  setUserAffiliation(room: BareJID!, user: JID!, affiliation: Affiliation!): [RoomUser!]
+    @use(args: ["room"])
   "Send a message to a MUC Light room"
   sendMessageToRoom(room: BareJID!, body: String!): String
     @use(args: ["room"])

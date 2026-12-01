@@ -86,6 +86,7 @@ user_muc_light_tests() ->
      user_delete_room,
      user_kick_user,
      user_kick_user_last_owner_refused,
+     user_set_user_affiliation,
      user_send_message_to_room,
      user_send_message_to_room_errors,
      user_get_room_messages_muc_light_or_mam_not_configured,
@@ -105,6 +106,7 @@ user_muc_light_not_configured_tests() ->
      user_invite_user_muc_light_not_configured,
      user_delete_room_muc_light_not_configured,
      user_kick_user_muc_light_not_configured,
+     user_set_user_affiliation_muc_light_not_configured,
      user_send_message_to_room_muc_light_not_configured,
      user_get_room_messages_muc_light_or_mam_not_configured,
      user_list_rooms_muc_light_not_configured,
@@ -658,6 +660,48 @@ user_kick_user_last_owner_refused_story(Config, Alice, Bob) ->
     ?assertNotEqual(nomatch, binary:match(get_err_msg(Res), ~"Cannot remove the last owner")),
     ?assertEqual(2, length(get_room_aff(RoomJID))),
     assert_no_stanzas([Alice, Bob]).
+
+user_set_user_affiliation(Config) ->
+    escalus:fresh_story_with_config(Config, [{alice, 1}, {bob, 1}, {kate, 1}],
+                                    fun user_set_user_affiliation_story/4).
+
+user_set_user_affiliation_story(Config, Alice, Bob, Kate) ->
+    RoomJID = create_room_with_member(Config, Alice, Bob),
+    RoomBin = jid:to_binary(RoomJID),
+    AliceBin = escalus_client:short_jid(Alice),
+    BobBin = escalus_client:short_jid(Bob),
+    KateBin = escalus_client:short_jid(Kate),
+    % A member can only remove themselves
+    [?assertEqual(~"not_allowed", get_err_code(user_set_user_affiliation(Bob, RoomBin, User, Aff, Config)))
+     || {User, Aff} <- [{AliceBin, ~"MEMBER"}, {AliceBin, ~"NONE"}, {BobBin, ~"OWNER"}]],
+    % A user who is not in the room cannot change anything
+    Res = user_set_user_affiliation(Kate, RoomBin, BobBin, ~"OWNER", Config),
+    ?assertEqual(~"not_room_member", get_err_code(Res)),
+    % The owner cannot change a user who is not in the room
+    Res2 = user_set_user_affiliation(Alice, RoomBin, KateBin, ~"MEMBER", Config),
+    ?assertEqual(~"not_room_member", get_err_code(Res2)),
+    Res3 = user_set_user_affiliation(Alice, make_bare_jid(?UNKNOWN, ?config(muc_light_host, Config)),
+                                     BobBin, ~"OWNER", Config),
+    ?assertEqual(~"room_not_found", get_err_code(Res3)),
+    % Nothing changes when the user already has the affiliation
+    Res4 = user_set_user_affiliation(Alice, RoomBin, BobBin, ~"MEMBER", Config),
+    ?assertEqual([], get_ok_value(?SET_USER_AFFILIATION_PATH, Res4)),
+    ?assertEqual(room_affs([{Alice, owner}, {Bob, member}]), sorted_room_aff(RoomJID)),
+    assert_no_stanzas([Alice, Bob, Kate]),
+    % The owner hands the room over
+    Res5 = user_set_user_affiliation(Alice, RoomBin, BobBin, ~"OWNER", Config),
+    ?assertEqual(room_users([{Alice, ~"MEMBER"}, {Bob, ~"OWNER"}]),
+                 sorted_room_users(get_ok_value(?SET_USER_AFFILIATION_PATH, Res5))),
+    ?assertEqual(room_affs([{Alice, member}, {Bob, owner}]), sorted_room_aff(RoomJID)),
+    muc_light_helper:verify_aff_bcast([{Alice, member}, {Bob, owner}],
+                                      [{Alice, member}, {Bob, owner}]),
+    % A member leaves, addressed by a full JID
+    Res6 = user_set_user_affiliation(Alice, RoomBin, escalus_client:full_jid(Alice), ~"NONE", Config),
+    ?assertEqual(room_users([{Alice, ~"NONE"}]),
+                 sorted_room_users(get_ok_value(?SET_USER_AFFILIATION_PATH, Res6))),
+    ?assertEqual(room_affs([{Bob, owner}]), sorted_room_aff(RoomJID)),
+    muc_light_helper:verify_aff_bcast([{Bob, owner}], [{Alice, none}]),
+    assert_no_stanzas([Alice, Bob, Kate]).
 
 user_send_message_to_room(Config) ->
     escalus:fresh_story_with_config(Config, [{alice, 1}, {bob, 1}],
@@ -1988,6 +2032,14 @@ user_kick_user_muc_light_not_configured_story(Config, Alice) ->
     Res = user_kick_user(Alice, get_room_name(), null, Config),
     get_not_loaded(Res).
 
+user_set_user_affiliation_muc_light_not_configured(Config) ->
+    escalus:fresh_story_with_config(Config, [{alice, 1}],
+        fun user_set_user_affiliation_muc_light_not_configured_story/2).
+
+user_set_user_affiliation_muc_light_not_configured_story(Config, Alice) ->
+    Res = user_set_user_affiliation(Alice, get_room_name(), escalus_client:short_jid(Alice), ~"NONE", Config),
+    get_not_loaded(Res).
+
 user_send_message_to_room_muc_light_not_configured(Config) ->
     escalus:fresh_story_with_config(Config, [{alice, 1}],
         fun user_send_message_to_room_muc_light_not_configured_story/2).
@@ -2324,6 +2376,10 @@ user_delete_room(User, RoomJID, Config) ->
 user_kick_user(User, RoomJID, QueriedUser, Config) ->
     Vars = #{<<"room">> => RoomJID, <<"user">> => QueriedUser},
     execute_user_command(<<"muc_light">>, <<"kickUser">>, User, Vars, Config).
+
+user_set_user_affiliation(User, RoomJID, AffectedUser, Aff, Config) ->
+    Vars = #{~"room" => RoomJID, ~"user" => AffectedUser, ~"affiliation" => Aff},
+    execute_user_command(~"muc_light", ~"setUserAffiliation", User, Vars, Config).
 
 user_send_message_to_room(User, RoomJID, Body, Config) ->
     Vars = #{<<"room">> => RoomJID, <<"body">> => Body},
