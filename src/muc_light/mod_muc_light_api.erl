@@ -313,7 +313,7 @@ do_set_user_affiliation(#{user := UserJID, room := RoomJID, new_aff := Aff, muc_
     Changes = query(?NS_MUC_LIGHT_AFFILIATIONS, [affiliate(UserBin, mod_muc_light_utils:aff2b(Aff))]),
     %% room_new_affiliations handlers read the requested changes from the acc element
     Acc = mongoose_acc:new(#{location => ?LOCATION, lserver => RoomJID#jid.lserver, host_type => HostType,
-                             element => iq(RoomBin, RoomBin, <<"set">>, [Changes]),
+                             element => iq(RoomBin, RoomBin, ~"set", [Changes]),
                              from_jid => RoomJID, to_jid => RoomJID}),
     case mod_muc_light:change_room_affiliations(RoomJID, [{jid:to_lus(UserJID), Aff}], Acc) of
         {ok, AffUsersChanged} ->
@@ -323,7 +323,7 @@ do_set_user_affiliation(#{user := UserJID, room := RoomJID, new_aff := Aff, muc_
         {error, item_not_found} ->
             ?USER_NOT_ROOM_MEMBER_RESULT;
         %% A concurrent request has already made this change
-        {error, {bad_request, <<"Meaningless change">>}} ->
+        {error, {bad_request, ~"Meaningless change"}} ->
             {ok, []};
         {error, {bad_request, Msg}} ->
             {not_allowed, Msg}

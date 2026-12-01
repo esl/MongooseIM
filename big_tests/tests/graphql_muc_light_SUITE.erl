@@ -356,11 +356,12 @@ init_per_testcase(admin_list_rooms_schema_without_roomname = TC, Config) ->
     dynamic_modules:ensure_modules(domain_helper:host_type(), [{mod_muc_light, Opts}]),
     escalus:init_per_testcase(TC, Config);
 init_per_testcase(admin_set_user_affiliation_multiple_owners = TC, Config) ->
-    restart_muc_light(#{allow_multiple_owners => true}),
+    dynamic_modules:ensure_modules(domain_helper:host_type(), muc_light_with_opts(#{allow_multiple_owners => true})),
     escalus:init_per_testcase(TC, Config);
 init_per_testcase(TC, Config) when TC =:= admin_set_user_affiliation_last_owner_refused;
-                                    TC =:= user_kick_user_last_owner_refused ->
-    restart_muc_light(#{promote_on_last_owner_leave => false}),
+                                   TC =:= user_kick_user_last_owner_refused ->
+    dynamic_modules:ensure_modules(domain_helper:host_type(),
+                                   muc_light_with_opts(#{promote_on_last_owner_leave => false})),
     escalus:init_per_testcase(TC, Config);
 init_per_testcase(TC, Config) ->
     rest_helper:maybe_skip_mam_test_cases(TC, [user_get_room_messages,
@@ -376,9 +377,8 @@ end_per_testcase(TC, Config) when TC =:= admin_list_rooms_schema_without_roomnam
 end_per_testcase(TC, Config) ->
     escalus:end_per_testcase(TC, Config).
 
-restart_muc_light(ExtraOpts) ->
-    Opts = config([modules, mod_muc_light], maps:merge(muc_light_opts(), ExtraOpts)),
-    dynamic_modules:ensure_modules(domain_helper:host_type(), [{mod_muc_light, Opts}]).
+muc_light_with_opts(ExtraOpts) ->
+    [{mod_muc_light, config([modules, mod_muc_light], maps:merge(muc_light_opts(), ExtraOpts))}].
 
 %% User test cases
 
@@ -644,7 +644,7 @@ user_kick_user_story(Config, Alice, Bob) ->
     ?assertEqual(1, length(get_room_aff(RoomJID))),
     % Owner cannot kick a user who is not in the room
     Res4 = user_kick_user(Alice, jid:to_binary(RoomJID), BobBin, Config),
-    ?assertEqual(<<"not_room_member">>, get_err_code(Res4)),
+    ?assertEqual(~"not_room_member", get_err_code(Res4)),
     ?assertEqual(1, length(get_room_aff(RoomJID))).
 
 user_kick_user_last_owner_refused(Config) ->
@@ -654,8 +654,8 @@ user_kick_user_last_owner_refused(Config) ->
 user_kick_user_last_owner_refused_story(Config, Alice, Bob) ->
     RoomJID = create_room_with_member(Config, Alice, Bob),
     Res = user_kick_user(Alice, jid:to_binary(RoomJID), null, Config),
-    ?assertEqual(<<"not_allowed">>, get_err_code(Res)),
-    ?assertNotEqual(nomatch, binary:match(get_err_msg(Res), <<"Cannot remove the last owner">>)),
+    ?assertEqual(~"not_allowed", get_err_code(Res)),
+    ?assertNotEqual(nomatch, binary:match(get_err_msg(Res), ~"Cannot remove the last owner")),
     ?assertEqual(2, length(get_room_aff(RoomJID))),
     assert_no_stanzas([Alice, Bob]).
 
@@ -987,11 +987,11 @@ domain_admin_set_user_affiliation_no_permission_story(Config, Alice, Bob) ->
     BobBin = escalus_client:short_jid(Bob),
     #jid{luser = RoomID} = RoomJID =
         create_room_with_member(?config(secondary_muc_light_host, Config), Alice, Bob, Config),
-    Res = set_user_affiliation(jid:to_binary(RoomJID), BobBin, <<"OWNER">>, Config),
+    Res = set_user_affiliation(jid:to_binary(RoomJID), BobBin, ~"OWNER", Config),
     get_unauthorized(Res),
     ?assertEqual(2, length(get_room_aff(RoomJID))),
     % Try with a non-existent domain
-    Res2 = set_user_affiliation(make_bare_jid(RoomID, ?UNKNOWN_DOMAIN), BobBin, <<"OWNER">>, Config),
+    Res2 = set_user_affiliation(make_bare_jid(RoomID, ?UNKNOWN_DOMAIN), BobBin, ~"OWNER", Config),
     get_unauthorized(Res2).
 
 domain_admin_send_message_to_room_no_permission(Config) ->
@@ -1436,7 +1436,7 @@ admin_kick_user_story(Config, Alice, Bob) ->
     % The kicked user gets no IQ result for a request they did not send
     assert_no_stanzas([Alice, Bob]),
     Res2 = kick_user(jid:to_binary(RoomJID), BobBin, Config),
-    ?assertEqual(<<"not_room_member">>, get_err_code(Res2)).
+    ?assertEqual(~"not_room_member", get_err_code(Res2)).
 
 admin_set_user_affiliation(Config) ->
     escalus:fresh_story_with_config(Config, [{alice, 1}, {bob, 1}],
@@ -1448,26 +1448,24 @@ admin_set_user_affiliation_story(Config, Alice, Bob) ->
     AliceBin = escalus_client:short_jid(Alice),
     BobBin = escalus_client:short_jid(Bob),
     % Promote a member, addressed by a full JID; the only allowed owner is replaced
-    Res = set_user_affiliation(RoomBin, escalus_client:full_jid(Bob), <<"OWNER">>, Config),
-    ?assertEqual(room_users([{Alice, <<"MEMBER">>}, {Bob, <<"OWNER">>}]),
+    Res = set_user_affiliation(RoomBin, escalus_client:full_jid(Bob), ~"OWNER", Config),
+    ?assertEqual(room_users([{Alice, ~"MEMBER"}, {Bob, ~"OWNER"}]),
                  sorted_room_users(get_ok_value(?SET_USER_AFFILIATION_PATH, Res))),
-    ?assertEqual(room_users([{Alice, <<"MEMBER">>}, {Bob, <<"OWNER">>}]),
-                 list_sorted_room_users(RoomBin, Config)),
+    ?assertEqual(room_affs([{Alice, member}, {Bob, owner}]), sorted_room_aff(RoomJID)),
     muc_light_helper:verify_aff_bcast([{Alice, member}, {Bob, owner}],
                                       [{Alice, member}, {Bob, owner}]),
     % Demote the only owner; the other occupant is promoted
-    Res2 = set_user_affiliation(RoomBin, BobBin, <<"MEMBER">>, Config),
-    ?assertEqual(room_users([{Alice, <<"OWNER">>}, {Bob, <<"MEMBER">>}]),
+    Res2 = set_user_affiliation(RoomBin, BobBin, ~"MEMBER", Config),
+    ?assertEqual(room_users([{Alice, ~"OWNER"}, {Bob, ~"MEMBER"}]),
                  sorted_room_users(get_ok_value(?SET_USER_AFFILIATION_PATH, Res2))),
-    ?assertEqual(room_users([{Alice, <<"OWNER">>}, {Bob, <<"MEMBER">>}]),
-                 list_sorted_room_users(RoomBin, Config)),
+    ?assertEqual(room_affs([{Alice, owner}, {Bob, member}]), sorted_room_aff(RoomJID)),
     muc_light_helper:verify_aff_bcast([{Alice, owner}, {Bob, member}],
                                       [{Alice, owner}, {Bob, member}]),
     % Remove the only owner
-    Res3 = set_user_affiliation(RoomBin, AliceBin, <<"NONE">>, Config),
-    ?assertEqual(room_users([{Alice, <<"NONE">>}, {Bob, <<"OWNER">>}]),
+    Res3 = set_user_affiliation(RoomBin, AliceBin, ~"NONE", Config),
+    ?assertEqual(room_users([{Alice, ~"NONE"}, {Bob, ~"OWNER"}]),
                  sorted_room_users(get_ok_value(?SET_USER_AFFILIATION_PATH, Res3))),
-    ?assertEqual(room_users([{Bob, <<"OWNER">>}]), list_sorted_room_users(RoomBin, Config)),
+    ?assertEqual(room_affs([{Bob, owner}]), sorted_room_aff(RoomJID)),
     muc_light_helper:verify_aff_bcast([{Bob, owner}], [{Alice, none}, {Bob, owner}]),
     assert_no_stanzas([Alice, Bob]).
 
@@ -1478,12 +1476,11 @@ admin_set_user_affiliation_no_change(Config) ->
 admin_set_user_affiliation_no_change_story(Config, Alice, Bob) ->
     RoomJID = create_room_with_member(Config, Alice, Bob),
     RoomBin = jid:to_binary(RoomJID),
-    Res = set_user_affiliation(RoomBin, escalus_client:short_jid(Bob), <<"MEMBER">>, Config),
+    Res = set_user_affiliation(RoomBin, escalus_client:short_jid(Bob), ~"MEMBER", Config),
     ?assertEqual([], get_ok_value(?SET_USER_AFFILIATION_PATH, Res)),
-    Res2 = set_user_affiliation(RoomBin, escalus_client:short_jid(Alice), <<"OWNER">>, Config),
+    Res2 = set_user_affiliation(RoomBin, escalus_client:short_jid(Alice), ~"OWNER", Config),
     ?assertEqual([], get_ok_value(?SET_USER_AFFILIATION_PATH, Res2)),
-    ?assertEqual(room_users([{Alice, <<"OWNER">>}, {Bob, <<"MEMBER">>}]),
-                 list_sorted_room_users(RoomBin, Config)),
+    ?assertEqual(room_affs([{Alice, owner}, {Bob, member}]), sorted_room_aff(RoomJID)),
     assert_no_stanzas([Alice, Bob]).
 
 admin_set_user_affiliation_errors(Config) ->
@@ -1497,17 +1494,16 @@ admin_set_user_affiliation_errors_story(Config, Alice, Bob, Kate) ->
     KateBin = escalus_client:short_jid(Kate),
     MUCServer = ?config(muc_light_host, Config),
     % Try with a non-existent room
-    Res = set_user_affiliation(make_bare_jid(?UNKNOWN, MUCServer), BobBin, <<"OWNER">>, Config),
-    ?assertEqual(<<"room_not_found">>, get_err_code(Res)),
+    Res = set_user_affiliation(make_bare_jid(?UNKNOWN, MUCServer), BobBin, ~"OWNER", Config),
+    ?assertEqual(~"room_not_found", get_err_code(Res)),
     % Try with a user who is not in the room
     [begin
          Res2 = set_user_affiliation(RoomBin, KateBin, Aff, Config),
-         ?assertEqual(<<"not_room_member">>, get_err_code(Res2), Aff)
-     end || Aff <- [<<"OWNER">>, <<"MEMBER">>, <<"NONE">>]],
-    ?assertEqual(room_users([{Alice, <<"OWNER">>}, {Bob, <<"MEMBER">>}]),
-                 list_sorted_room_users(RoomBin, Config)),
+         ?assertEqual(~"not_room_member", get_err_code(Res2), Aff)
+     end || Aff <- [~"OWNER", ~"MEMBER", ~"NONE"]],
+    ?assertEqual(room_affs([{Alice, owner}, {Bob, member}]), sorted_room_aff(RoomJID)),
     % Try with an affiliation unknown to MUC Light
-    Res3 = set_user_affiliation(RoomBin, BobBin, <<"ADMIN">>, Config),
+    Res3 = set_user_affiliation(RoomBin, BobBin, ~"ADMIN", Config),
     graphql_helper:get_bad_request(Res3),
     assert_no_stanzas([Alice, Bob, Kate]).
 
@@ -1518,46 +1514,45 @@ admin_set_user_affiliation_non_existent_domain(Config) ->
 admin_set_user_affiliation_non_existent_domain_story(Config, Alice, Bob) ->
     #jid{luser = RoomID} = create_room_with_member(Config, Alice, Bob),
     Res = set_user_affiliation(make_bare_jid(RoomID, ?UNKNOWN_DOMAIN), escalus_client:short_jid(Bob),
-                               <<"OWNER">>, Config),
-    ?assertEqual(<<"muc_server_not_found">>, get_err_code(Res)).
+                               ~"OWNER", Config),
+    ?assertEqual(~"muc_server_not_found", get_err_code(Res)).
 
 admin_set_user_affiliation_multiple_owners(Config) ->
     escalus:fresh_story_with_config(Config, [{alice, 1}, {bob, 1}],
                                     fun admin_set_user_affiliation_multiple_owners_story/3).
 
 admin_set_user_affiliation_multiple_owners_story(Config, Alice, Bob) ->
-    RoomBin = jid:to_binary(create_room_with_member(Config, Alice, Bob)),
-    Res = set_user_affiliation(RoomBin, escalus_client:short_jid(Bob), <<"OWNER">>, Config),
-    ?assertEqual(room_users([{Bob, <<"OWNER">>}]),
+    RoomJID = create_room_with_member(Config, Alice, Bob),
+    RoomBin = jid:to_binary(RoomJID),
+    Res = set_user_affiliation(RoomBin, escalus_client:short_jid(Bob), ~"OWNER", Config),
+    ?assertEqual(room_users([{Bob, ~"OWNER"}]),
                  sorted_room_users(get_ok_value(?SET_USER_AFFILIATION_PATH, Res))),
-    ?assertEqual(room_users([{Alice, <<"OWNER">>}, {Bob, <<"OWNER">>}]),
-                 list_sorted_room_users(RoomBin, Config)),
-    Res2 = set_user_affiliation(RoomBin, escalus_client:short_jid(Alice), <<"MEMBER">>, Config),
-    ?assertEqual(room_users([{Alice, <<"MEMBER">>}]),
+    ?assertEqual(room_affs([{Alice, owner}, {Bob, owner}]), sorted_room_aff(RoomJID)),
+    Res2 = set_user_affiliation(RoomBin, escalus_client:short_jid(Alice), ~"MEMBER", Config),
+    ?assertEqual(room_users([{Alice, ~"MEMBER"}]),
                  sorted_room_users(get_ok_value(?SET_USER_AFFILIATION_PATH, Res2))),
-    ?assertEqual(room_users([{Alice, <<"MEMBER">>}, {Bob, <<"OWNER">>}]),
-                 list_sorted_room_users(RoomBin, Config)).
+    ?assertEqual(room_affs([{Alice, member}, {Bob, owner}]), sorted_room_aff(RoomJID)).
 
 admin_set_user_affiliation_last_owner_refused(Config) ->
     escalus:fresh_story_with_config(Config, [{alice, 1}, {bob, 1}],
                                     fun admin_set_user_affiliation_last_owner_refused_story/3).
 
 admin_set_user_affiliation_last_owner_refused_story(Config, Alice, Bob) ->
-    RoomBin = jid:to_binary(create_room_with_member(Config, Alice, Bob)),
+    RoomJID = create_room_with_member(Config, Alice, Bob),
+    RoomBin = jid:to_binary(RoomJID),
     [begin
          Res = set_user_affiliation(RoomBin, escalus_client:short_jid(Alice), Aff, Config),
-         ?assertEqual(<<"not_allowed">>, get_err_code(Res), Aff),
-         ?assertNotEqual(nomatch, binary:match(get_err_msg(Res), <<"Cannot remove the last owner">>), Aff)
-     end || Aff <- [<<"MEMBER">>, <<"NONE">>]],
+         ?assertEqual(~"not_allowed", get_err_code(Res), Aff),
+         ?assertNotEqual(nomatch, binary:match(get_err_msg(Res), ~"Cannot remove the last owner"), Aff)
+     end || Aff <- [~"MEMBER", ~"NONE"]],
     % Kicking the owner is refused in the same way
     KickRes = kick_user(RoomBin, escalus_client:short_jid(Alice), Config),
-    ?assertEqual(<<"not_allowed">>, get_err_code(KickRes)),
-    ?assertEqual(room_users([{Alice, <<"OWNER">>}, {Bob, <<"MEMBER">>}]),
-                 list_sorted_room_users(RoomBin, Config)),
+    ?assertEqual(~"not_allowed", get_err_code(KickRes)),
+    ?assertEqual(room_affs([{Alice, owner}, {Bob, member}]), sorted_room_aff(RoomJID)),
     assert_no_stanzas([Alice, Bob]),
     % Ownership can still be handed over
-    Res2 = set_user_affiliation(RoomBin, escalus_client:short_jid(Bob), <<"OWNER">>, Config),
-    ?assertEqual(room_users([{Alice, <<"MEMBER">>}, {Bob, <<"OWNER">>}]),
+    Res2 = set_user_affiliation(RoomBin, escalus_client:short_jid(Bob), ~"OWNER", Config),
+    ?assertEqual(room_users([{Alice, ~"MEMBER"}, {Bob, ~"OWNER"}]),
                  sorted_room_users(get_ok_value(?SET_USER_AFFILIATION_PATH, Res2))).
 
 admin_set_user_affiliation_last_occupant(Config) ->
@@ -1568,16 +1563,16 @@ admin_set_user_affiliation_last_occupant_story(Config, Alice) ->
     AliceBin = escalus_client:short_jid(Alice),
     MUCServer = ?config(muc_light_host, Config),
     {ok, #{jid := #jid{luser = RoomID} = RoomJID}} =
-        create_room(MUCServer, <<"first room">>, <<"subject">>, AliceBin),
+        create_room(MUCServer, ~"first room", ~"subject", AliceBin),
     RoomBin = jid:to_binary(RoomJID),
     escalus:wait_for_stanzas(Alice, 5, 500),
-    Res = set_user_affiliation(RoomBin, AliceBin, <<"NONE">>, Config),
-    ?assertEqual(room_users([{Alice, <<"NONE">>}]),
+    Res = set_user_affiliation(RoomBin, AliceBin, ~"NONE", Config),
+    ?assertEqual(room_users([{Alice, ~"NONE"}]),
                  sorted_room_users(get_ok_value(?SET_USER_AFFILIATION_PATH, Res))),
     muc_light_helper:verify_aff_bcast([], [{Alice, none}]),
     % The room is gone, also from the affiliation cache
-    ?assertEqual(<<"room_not_found">>, get_err_code(list_room_users(RoomBin, Config))),
-    ?assertMatch({ok, _}, create_identified_room(MUCServer, <<"snd room">>, <<"subject">>, AliceBin, RoomID)).
+    ?assertEqual(~"room_not_found", get_err_code(list_room_users(RoomBin, Config))),
+    ?assertMatch({ok, _}, create_identified_room(MUCServer, ~"snd room", ~"subject", AliceBin, RoomID)).
 
 admin_set_user_affiliation_sole_owner_demoted(Config) ->
     escalus:fresh_story_with_config(Config, [{alice, 1}],
@@ -1586,26 +1581,26 @@ admin_set_user_affiliation_sole_owner_demoted(Config) ->
 admin_set_user_affiliation_sole_owner_demoted_story(Config, Alice) ->
     AliceBin = escalus_client:short_jid(Alice),
     {ok, #{jid := RoomJID}} =
-        create_room(?config(muc_light_host, Config), <<"first room">>, <<"subject">>, AliceBin),
+        create_room(?config(muc_light_host, Config), ~"first room", ~"subject", AliceBin),
     RoomBin = jid:to_binary(RoomJID),
     % Nobody else can take over, so the owner is promoted back
-    Res = set_user_affiliation(RoomBin, AliceBin, <<"MEMBER">>, Config),
+    Res = set_user_affiliation(RoomBin, AliceBin, ~"MEMBER", Config),
     ?assertEqual([], get_ok_value(?SET_USER_AFFILIATION_PATH, Res)),
-    ?assertEqual(room_users([{Alice, <<"OWNER">>}]), list_sorted_room_users(RoomBin, Config)).
+    ?assertEqual(room_affs([{Alice, owner}]), sorted_room_aff(RoomJID)).
 
 admin_set_user_affiliation_over_occupant_limit(Config) ->
     escalus:fresh_story_with_config(Config, [{alice, 1}, {bob, 1}],
                                     fun admin_set_user_affiliation_over_occupant_limit_story/3).
 
 admin_set_user_affiliation_over_occupant_limit_story(Config, Alice, Bob) ->
-    RoomBin = jid:to_binary(create_room_with_member(Config, Alice, Bob)),
+    RoomJID = create_room_with_member(Config, Alice, Bob),
+    RoomBin = jid:to_binary(RoomJID),
     % The limit is lowered below the current size of the room
-    restart_muc_light(#{max_occupants => 1}),
-    Res = set_user_affiliation(RoomBin, escalus_client:short_jid(Bob), <<"OWNER">>, Config),
-    ?assertEqual(room_users([{Alice, <<"MEMBER">>}, {Bob, <<"OWNER">>}]),
+    dynamic_modules:ensure_modules(domain_helper:host_type(), muc_light_with_opts(#{max_occupants => 1})),
+    Res = set_user_affiliation(RoomBin, escalus_client:short_jid(Bob), ~"OWNER", Config),
+    ?assertEqual(room_users([{Alice, ~"MEMBER"}, {Bob, ~"OWNER"}]),
                  sorted_room_users(get_ok_value(?SET_USER_AFFILIATION_PATH, Res))),
-    ?assertEqual(room_users([{Alice, <<"MEMBER">>}, {Bob, <<"OWNER">>}]),
-                 list_sorted_room_users(RoomBin, Config)).
+    ?assertEqual(room_affs([{Alice, member}, {Bob, owner}]), sorted_room_aff(RoomJID)).
 
 admin_set_user_affiliation_concurrent_change(Config) ->
     escalus:fresh_story_with_config(Config, [{alice, 1}, {bob, 1}],
@@ -1620,27 +1615,27 @@ admin_set_user_affiliation_concurrent_change_story(Config, Alice, Bob) ->
     RoomJID = create_room_with_member(Config, Alice, Bob),
     RoomBin = jid:to_binary(RoomJID),
     change_room_behind_cache(RoomJID, [{BobUS, owner}], Config),
-    Res = set_user_affiliation(RoomBin, BobBin, <<"OWNER">>, Config),
+    Res = set_user_affiliation(RoomBin, BobBin, ~"OWNER", Config),
     ?assertEqual([], get_ok_value(?SET_USER_AFFILIATION_PATH, Res)),
     % The user has just left: not added back
     RoomJID2 = create_room_with_member(Config, Alice, Bob),
     change_room_behind_cache(RoomJID2, [{BobUS, none}], Config),
-    Res2 = set_user_affiliation(jid:to_binary(RoomJID2), BobBin, <<"OWNER">>, Config),
-    ?assertEqual(<<"not_room_member">>, get_err_code(Res2)),
+    Res2 = set_user_affiliation(jid:to_binary(RoomJID2), BobBin, ~"OWNER", Config),
+    ?assertEqual(~"not_room_member", get_err_code(Res2)),
     ?assertMatch([{_, owner}], get_room_aff(RoomJID2)),
     % The room has just been removed
     RoomJID3 = create_room_with_member(Config, Alice, Bob),
-    list_sorted_room_users(jid:to_binary(RoomJID3), Config),
+    list_room_users(jid:to_binary(RoomJID3), Config),
     ok = rpc(mim(), mod_muc_light_db_backend, destroy_room,
              [domain_helper:host_type(), jid:to_lus(RoomJID3)]),
-    Res3 = set_user_affiliation(jid:to_binary(RoomJID3), BobBin, <<"OWNER">>, Config),
-    ?assertEqual(<<"room_not_found">>, get_err_code(Res3)).
+    Res3 = set_user_affiliation(jid:to_binary(RoomJID3), BobBin, ~"OWNER", Config),
+    ?assertEqual(~"room_not_found", get_err_code(Res3)).
 
 change_room_behind_cache(RoomJID, Changes, Config) ->
-    list_sorted_room_users(jid:to_binary(RoomJID), Config),
+    list_room_users(jid:to_binary(RoomJID), Config),
     {ok, _, _, _, _} = rpc(mim(), mod_muc_light_db_backend, modify_aff_users,
                            [domain_helper:host_type(), jid:to_lus(RoomJID), Changes,
-                            fun mod_muc_light_room:participant_limit_check/3, <<"behind-cache">>]).
+                            fun mod_muc_light_room:participant_limit_check/3, ~"behind-cache"]).
 
 admin_send_message_to_room(Config) ->
     escalus:fresh_story_with_config(Config, [{alice, 1}, {bob, 1}],
@@ -2099,7 +2094,7 @@ admin_set_user_affiliation_muc_light_not_configured(Config) ->
         fun admin_set_user_affiliation_muc_light_not_configured_story/2).
 
 admin_set_user_affiliation_muc_light_not_configured_story(Config, Bob) ->
-    Res = set_user_affiliation(get_room_name(), escalus_client:short_jid(Bob), <<"OWNER">>, Config),
+    Res = set_user_affiliation(get_room_name(), escalus_client:short_jid(Bob), ~"OWNER", Config),
     get_not_loaded(Res).
 
 admin_send_message_to_room_muc_light_not_configured(Config) ->
@@ -2195,7 +2190,7 @@ create_room_with_member(Config, Owner, Member) ->
 
 create_room_with_member(MUCServer, Owner, Member, _Config) ->
     OwnerBin = escalus_client:short_jid(Owner),
-    {ok, #{jid := RoomJID}} = create_room(MUCServer, <<"first room">>, <<"subject">>, OwnerBin),
+    {ok, #{jid := RoomJID}} = create_room(MUCServer, ~"first room", ~"subject", OwnerBin),
     {ok, _} = invite_user(RoomJID, OwnerBin, escalus_client:short_jid(Member)),
     ?assertEqual(2, length(get_room_aff(RoomJID))),
     [escalus:wait_for_stanzas(Client, 5, 500) || Client <- [Owner, Member]],
@@ -2206,10 +2201,14 @@ room_users(ClientsWithAffs) ->
                 || {Client, Aff} <- ClientsWithAffs]).
 
 sorted_room_users(Users) ->
-    lists:sort([{JID, Aff} || #{<<"jid">> := JID, <<"affiliation">> := Aff} <- Users]).
+    lists:sort([{JID, Aff} || #{~"jid" := JID, ~"affiliation" := Aff} <- Users]).
 
-list_sorted_room_users(RoomBin, Config) ->
-    sorted_room_users(get_ok_value(?LIST_ROOM_USERS_PATH, list_room_users(RoomBin, Config))).
+room_affs(ClientsWithAffs) ->
+    lists:sort([{jid:to_lus(jid:from_binary(escalus_client:short_jid(Client))), Aff}
+                || {Client, Aff} <- ClientsWithAffs]).
+
+sorted_room_aff(RoomJID) ->
+    lists:sort(get_room_aff(RoomJID)).
 
 assert_no_stanzas(Clients) ->
     timer:sleep(200),
@@ -2248,8 +2247,8 @@ invite_user(RoomJID, Sender, Recipient, Config) ->
     execute_command(<<"muc_light">>, <<"inviteUser">>, Vars, Config).
 
 set_user_affiliation(RoomJID, User, Aff, Config) ->
-    Vars = #{<<"room">> => RoomJID, <<"user">> => User, <<"affiliation">> => Aff},
-    execute_command(<<"muc_light">>, <<"setUserAffiliation">>, Vars, Config).
+    Vars = #{~"room" => RoomJID, ~"user" => User, ~"affiliation" => Aff},
+    execute_command(~"muc_light", ~"setUserAffiliation", Vars, Config).
 
 kick_user(RoomJID, User, Config) ->
     Vars = #{<<"room">> => RoomJID, <<"user">> => User},

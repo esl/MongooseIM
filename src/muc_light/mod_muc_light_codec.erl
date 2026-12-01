@@ -99,7 +99,7 @@ encode(OtherCase, Sender, RoomBareJid, HandleFun, Acc) ->
             HandleFun(FromJID, Sender, IQRes)
     end.
 
-%% Notifies old and new occupants about an affiliation change; sends no IQ result
+%% Notifies old and new occupants about an affiliation change
 -spec bcast_aff_change(Affs :: affiliations_req_props(), OldAffUsers :: aff_users(),
                        NewAffUsers :: aff_users(), RoomBareJid :: jid:jid(),
                        HandleFun :: encoded_packet_handler(), Acc :: mongoose_acc:t()) -> ok.
@@ -410,14 +410,14 @@ encode_iq({set, #config{} = Config, AffUsers},
                        NewAffUsers :: aff_users(), RoomJID :: jid:jid(), RoomBin :: binary(),
                        HandleFun :: encoded_packet_handler(), Acc :: mongoose_acc:t()) -> ok.
 bcast_aff_change(Affs, OldAffUsers, NewAffUsers, RoomJID, RoomBin, HandleFun, Acc) ->
-    Attrs = #{<<"id">> => Affs#affiliations.id,
-              <<"type">> => <<"groupchat">>,
-              <<"from">> => RoomBin},
+    Attrs = #{~"id" => Affs#affiliations.id,
+              ~"type" => ~"groupchat",
+              ~"from" => RoomBin},
 
     AllAffsEls = [ aff_user_to_el(AffUser) || AffUser <- Affs#affiliations.aff_users ],
-    VersionEl = kv_to_el(<<"version">>, Affs#affiliations.version),
+    VersionEl = kv_to_el(~"version", Affs#affiliations.version),
     NotifForCurrentNoPrevVersion = [ VersionEl | AllAffsEls ],
-    MsgForArch = #xmlel{ name = <<"message">>, attrs = Attrs,
+    MsgForArch = #xmlel{ name = ~"message", attrs = Attrs,
                          children = msg_envelope(?NS_MUC_LIGHT_AFFILIATIONS,
                                                  NotifForCurrentNoPrevVersion) },
     EventData = room_event(Acc, RoomJID),
