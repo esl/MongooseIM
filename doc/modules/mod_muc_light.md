@@ -143,16 +143,23 @@ When disabled, if the last owner leaves the room while other members are still p
           field = "display-lines"
           integer_value = 30
           internal_key = "display_lines"
+
+        [[modules.mod_muc_light.config_schema]]
+          field = "visibility"
+          enum_value = "private"
+          enum_values = ["private", "public"]
 ```
 
 Defines fields allowed in the room configuration. Each `config_schema` item is a TOML table with the following keys:
 
 * `field` - mandatory, non-empty string - field name.
-* `string_value`, `integer_value`, `float_value`, `boolean_value` - exactly one of them has to be present, depending on the type of the field:
+* `string_value`, `integer_value`, `float_value`, `boolean_value`, `enum_value` - exactly one of them has to be present, defining the field type and default:
     * `string_value` - string,
     * `integer_value` - integer,
     * `float_value` - floating-point number,
-    * `boolean_value` - boolean.
+    * `boolean_value` - boolean,
+    * `enum_value` - string, one of the values in `enum_values`.
+* `enum_values` - required for enum fields only, a non-empty array of strings specifying the allowed values.
 * `internal_key` - optional, non-empty string - field name used in the internal representation, useful only for debugging or custom applications. By default it is the same as `field`.
 
 The following internal fields are reserved and have special meaning:
