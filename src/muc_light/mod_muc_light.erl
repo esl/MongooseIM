@@ -244,6 +244,9 @@ config_schema_spec() ->
                  <<"integer_value">> => #option{type = integer},
                  <<"float_value">> => #option{type = float},
                  <<"boolean_value">> => #option{type = boolean},
+                 <<"enum_value">> => #option{type = binary},
+                 <<"enum_values">> => #list{items = #option{type = binary},
+                                            validate = non_empty},
                  <<"internal_key">> => #option{type = atom,
                                                validate = non_empty}
                 },
@@ -260,8 +263,8 @@ process_config_schema_item(#{field := FieldName} = FieldSpec) ->
     FieldTypes = schema_field_types(),
     case [K || K <- maps:keys(FieldTypes), maps:is_key(K, FieldSpec)] of
         [Key] ->
-            FieldType = maps:get(Key, FieldTypes),
             Value = maps:get(Key, FieldSpec),
+            FieldType = schema_field_type(maps:get(Key, FieldTypes), Value, FieldSpec),
             validate_reserved_field(InternalKey, FieldType),
             {FieldName, Value, InternalKey, FieldType};
         _ ->
@@ -269,7 +272,18 @@ process_config_schema_item(#{field := FieldName} = FieldSpec) ->
     end.
 
 schema_field_types() ->
-    #{string_value => binary, integer_value => integer, float_value => float, boolean_value => boolean}.
+    #{string_value => binary, integer_value => integer, float_value => float,
+      boolean_value => boolean, enum_value => enum}.
+
+schema_field_type(enum, Value, #{enum_values := Values} = FieldSpec) ->
+    case lists:member(Value, Values) of
+        true -> {enum, Values};
+        false -> error(#{what => invalid_schema_field_specification, field_spec => FieldSpec})
+    end;
+schema_field_type(enum, _Value, FieldSpec) ->
+    error(#{what => invalid_schema_field_specification, field_spec => FieldSpec});
+schema_field_type(FieldType, _Value, _FieldSpec) ->
+    FieldType.
 
 validate_reserved_field(Field, Type) ->
     case maps:get(Field, reserved_fields(), Type) of

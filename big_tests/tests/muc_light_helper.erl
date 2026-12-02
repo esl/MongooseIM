@@ -15,8 +15,8 @@
 -type ct_aff_users() :: [ct_aff_user()].
 -type ct_block_item() :: {What :: atom(), Action :: atom(), Who :: binary()}.
 
-%% The tests use only binary config fields
--type schema_item() :: {binary(), binary(), atom(), binary}.
+%% The tests use only binary and enum config fields
+-type schema_item() :: {binary(), binary(), atom(), binary | {enum, [binary()]}}.
 -type config_item() :: {binary(), binary()}.
 -type internal_config_item() :: {atom(), binary()}.
 
@@ -66,6 +66,9 @@ default_config(Schema) ->
 
 -spec config_item(schema_item()) -> config_item().
 config_item({BinKey, BinValue, _Key, binary}) when is_binary(BinKey), is_binary(BinValue) ->
+    {BinKey, BinValue};
+config_item({BinKey, BinValue, _Key, {enum, _Values}})
+  when is_binary(BinKey), is_binary(BinValue) ->
     {BinKey, BinValue}.
 
 -spec ns_muc_light_affiliations() -> binary().
