@@ -21,6 +21,7 @@
                      certfile => string(),
                      cacertfile => string(),
                      ciphers => string(),
+                     client_renegotiation => boolean(), % server-only
                      dhfile => string(), % server-only
                      disconnect_on_failure => boolean(),
                      keep_secrets => boolean(),
@@ -93,10 +94,16 @@ ssl_option_keys() ->
 mode_funs(client) ->
     [fun sni_opts/2];
 mode_funs(server) ->
-    [fun partial_chain_opt/2,
+    [fun client_renegotiation_opt/2,
+     fun partial_chain_opt/2,
      fun session_tickets_opt/2,
      fun early_data_opt/2,
      fun fail_if_no_peer_cert_opt/2].
+
+client_renegotiation_opt(Opts, #{client_renegotiation := Value}) ->
+    [{client_renegotiation, Value} | Opts];
+client_renegotiation_opt(Opts, #{}) ->
+    Opts.
 
 %% Use CA certificates provided by the OS when `verify_mode` is peer
 %% or selfsigned_peer and `cacertfile` was not set

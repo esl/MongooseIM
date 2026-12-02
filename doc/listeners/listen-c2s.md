@@ -103,6 +103,7 @@ This option only has an effect when `cacertfile` is set and `verify_mode` is `"p
 * **Example:** `tls.dhfile = "dh.pem"`
 
 Path to the Diffie-Hellman parameter file.
+This option is not compatible with `tls.versions = ["tlsv1.3"]`.
 
 ### `listen.c2s.tls.ciphers`
 * **Syntax:** string with the OpenSSL cipher suite specification
@@ -154,6 +155,20 @@ When set to `true`, TLS session keys are written to the file specified by the `S
 * **Example:** `tls.versions = ["tlsv1.2", "tlsv1.3"]`
 
 TLS versions to use with StartTLS or TLS. For allowed values, see the [Erlang/OTP SSL documentation](https://erlang.org/doc/man/ssl.html#type-protocol_version)
+
+### `listen.c2s.tls.client_renegotiation`
+* **Syntax:** boolean
+* **Default:** not set
+* **Example:** `tls.client_renegotiation = false`
+
+Controls whether clients can initiate TLS renegotiation in TLS 1.2 and earlier.
+When omitted, client-initiated renegotiation is allowed.
+Set it to `false` to disable client-initiated renegotiation and reduce the associated denial-of-service attack surface.
+This option is not compatible with `tls.versions = ["tlsv1.3"]`.
+
+!!! Warning
+    Disabling client-initiated renegotiation can affect long-lived connections whose clients need to renegotiate before reaching cipher usage limits.
+    See the [Erlang/OTP SSL documentation](https://www.erlang.org/doc/apps/ssl/ssl.html#t:server_option_pre_tls13/0) for details.
 
 ### `listen.c2s.tls.crl_files`
 * **Syntax:** array of strings, paths in the file system
