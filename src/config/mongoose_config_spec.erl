@@ -661,9 +661,11 @@ tls(common) ->
              defaults = #{<<"verify_mode">> => peer,
                           <<"disconnect_on_failure">> => true,
                           <<"crl_files">> => []},
-             process = fun validate_tls_options/1};
+             process = [fun validate_tls_compatibility/1,
+                        fun validate_tls_files/1]};
 tls(server) ->
     #section{items = #{<<"dhfile">> => #option{type = string, validate = filename},
+                       <<"client_renegotiation">> => #option{type = boolean},
                        <<"partial_chain">> => #option{type = boolean},
                        <<"early_data">> => #option{type = boolean},
                        <<"session_tickets">> => #option{type = atom,
@@ -1171,9 +1173,21 @@ ip_version(T) when tuple_size(T) =:= 8 -> inet6.
 process_infinity_as_zero(infinity) -> 0;
 process_infinity_as_zero(Num) -> Num.
 
+validate_tls_compatibility(#{versions := ['tlsv1.3']} = TLSOpts) ->
+    case lists:filter(fun(Key) -> maps:is_key(Key, TLSOpts) end, [client_renegotiation, dhfile]) of
+        [] ->
+            TLSOpts;
+        Incompatible ->
+            error(#{what => tlsv1_3_incompatible_options,
+                    text => ~"Incompatible options specified with only TLS 1.3 allowed.",
+                    options => Incompatible})
+    end;
+validate_tls_compatibility(TLSOpts) ->
+    TLSOpts.
+
 %% Validate that certfile and keyfile are separate files
 %% OTP 28.1+ doesn't allow concatenated certificate with private key
-validate_tls_options(TLSConfig) ->
+validate_tls_files(TLSConfig) ->
     case maps:is_key(certfile, TLSConfig) andalso not maps:is_key(keyfile, TLSConfig) of
         true ->
             error(#{what => tls_certfile_without_keyfile,
