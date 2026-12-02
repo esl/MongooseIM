@@ -835,10 +835,11 @@ disconnect_inactive_tcp_connection_after_timeout(Config) ->
     UserSpec = escalus_users:get_userspec(Config, alice),
     % connect w/o sending any XMPP data
     Conn = escalus_connection:connect(UserSpec),
-    [Start, Error, _End] = escalus:wait_for_stanzas(Conn, 3),
+    [Start, Error, End] = escalus:wait_for_stanzas(Conn, 3),
     escalus:assert(is_stream_error, [<<"connection-timeout">>, <<>>], Error),
     escalus:assert(is_stream_start, Start),
-    escalus_connection:stop(Conn).
+    escalus:assert(is_stream_end, End),
+    true = escalus_connection:wait_for_close(Conn).
 
 cannot_connect_with_proxy_header(Config) ->
     %% GIVEN proxy protocol is disabled
