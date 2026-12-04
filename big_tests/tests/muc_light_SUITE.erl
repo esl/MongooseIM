@@ -102,7 +102,6 @@
                            default_config/1,
                            default_schema/0,
                            eq_bjid/2,
-                           pos_int/1,
                            cache_name/0
                           ]).
 -import(config_parser_helper, [mod_config/2]).
@@ -1302,8 +1301,9 @@ assert_cache_miss_event(TS, Count, Jid) ->
     assert_cache_event(TS, Count, Jid, misses).
 
 assert_cache_event(TS, Count, BinJid, CacheResult) ->
+    % A cache lookup can take less than a microsecond
     F = fun(#{jid := Jid, CacheResult := 1, latency := T}) ->
-            eq_bjid(Jid, BinJid) andalso pos_int(T)
+            eq_bjid(Jid, BinJid) andalso is_integer(T) andalso T >= 0
         end,
     instrument_helper:assert(
         user_cache_lookup,

@@ -27,7 +27,7 @@
 -export([handle_request/5, maybe_forget/4, process_request/5]).
 
 %% Callbacks
--export([participant_limit_check/2]).
+-export([participant_limit_check/3]).
 
 -include("mongoose.hrl").
 -include("jlib.hrl").
@@ -64,9 +64,10 @@ maybe_forget(Acc, {RoomU, RoomS}, NewAffs, Version) ->
 %%====================================================================
 
 -spec participant_limit_check(RoomUS :: jid:simple_bare_jid(),
+                              OldAffUsers :: aff_users(),
                               NewAffUsers :: aff_users()) ->
     ok | {error, occupant_limit_exceeded}.
-participant_limit_check({_, MUCServer} = _RoomUS, NewAffUsers) ->
+participant_limit_check({_, MUCServer} = _RoomUS, _OldAffUsers, NewAffUsers) ->
     HostType = mod_muc_light_utils:muc_host_to_host_type(MUCServer),
     MaxOccupants = gen_mod:get_module_opt(HostType, mod_muc_light, max_occupants),
     case length(NewAffUsers) > MaxOccupants of
@@ -232,7 +233,7 @@ process_aff_set(AffReq, RoomUS, {ok, FilteredAffUsers}, Acc) ->
     NewVersion = mongoose_bin:gen_from_timestamp(),
     HostType = mongoose_acc:host_type(Acc),
     case mod_muc_light_db_backend:modify_aff_users(HostType, RoomUS, FilteredAffUsers,
-                                   fun ?MODULE:participant_limit_check/2, NewVersion) of
+                                   fun ?MODULE:participant_limit_check/3, NewVersion) of
         {ok, OldAffUsers, NewAffUsers, AffUsersChanged, OldVersion} ->
             maybe_forget(Acc, RoomUS, NewAffUsers, NewVersion),
             {set, AffReq#affiliations{

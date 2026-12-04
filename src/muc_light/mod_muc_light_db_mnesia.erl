@@ -363,7 +363,7 @@ remove_user_transaction(HostType, UserUS, Version) ->
     lists:map(
         fun(#muc_light_user_room{room = RoomUS}) ->
             Res = modify_aff_users_transaction(
-                HostType, RoomUS, [{UserUS, none}], fun(_, _) -> ok end, Version),
+                HostType, RoomUS, [{UserUS, none}], fun(_, _, _) -> ok end, Version),
             {RoomUS, Res}
         end,
         mnesia:read(muc_light_user_room, UserUS)).
@@ -407,7 +407,7 @@ modify_aff_users_transaction(HostType, RoomUS, AffUsersChanges, ExternalCheck, V
             case mod_muc_light_utils:change_aff_users(HostType, AffUsers, AffUsersChanges) of
                 {ok, NewAffUsers, _, _, _} = ChangeResult ->
                     verify_externally_and_submit(
-                      RoomUS, RoomRec, ChangeResult, ExternalCheck(RoomUS, NewAffUsers), Version);
+                      RoomUS, RoomRec, ChangeResult, ExternalCheck(RoomUS, AffUsers, NewAffUsers), Version);
                 Error ->
                     Error
             end

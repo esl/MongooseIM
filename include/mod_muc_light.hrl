@@ -23,6 +23,7 @@
 -type validation_error() :: {error, {Key :: binary(), Reason :: atom()}}.
 
 -type external_check_fun() :: fun((RoomUS :: jid:simple_bare_jid(),
+                                   OldAffUsers :: aff_users(),
                                    NewAffUsers :: aff_users()) ->
                                    ok | {error, any()}).
 

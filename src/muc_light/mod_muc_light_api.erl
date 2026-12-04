@@ -5,7 +5,10 @@
          create_room/4,
          invite_to_room/3,
          change_room_config/3,
-         change_affiliation/4,
+         kick_user/1,
+         kick_user/3,
+         set_user_affiliation/3,
+         set_user_affiliation/4,
          send_message/3,
          send_message/4,
          delete_room/2,
@@ -48,6 +51,8 @@
 -define(ROOM_DELETED_SUCC_RESULT, {ok, "Room deleted successfully"}).
 -define(USER_NOT_ROOM_MEMBER_RESULT, {not_room_member, "Given user does not occupy this room"}).
 -define(ROOM_NOT_FOUND_RESULT, {room_not_found, "Room not found"}).
+-define(AFF_CHANGE_NOT_ALLOWED_RESULT,
+        {not_allowed, "Given user does not have permission to change affiliations"}).
 -define(MUC_SERVER_NOT_FOUND_RESULT, {muc_server_not_found, "MUC Light server not found"}).
 -define(VALIDATION_ERROR_RESULT(Key, Reason),
         {validation_error, io_lib:format("Validation failed for key: ~ts with reason ~p",
@@ -81,13 +86,40 @@ change_room_config(RoomJID, UserJID, Config) ->
     M = #{user => UserJID, room => RoomJID, config => Config},
     fold(M, [fun check_user/1, fun check_muc_domain/1, fun do_change_room_config/1]).
 
--spec change_affiliation(jid:jid(), jid:jid(), jid:jid(), add | remove) ->
+-spec kick_user(#{room := jid:jid(), recipient := jid:jid(), _ => _}) ->
+          {ok | muc_server_not_found | room_not_found | not_room_member | not_allowed, iolist()}.
+kick_user(#{room := RoomJID, recipient := RecipientJID}) ->
+    case set_user_affiliation(RoomJID, RecipientJID, none) of
+        {ok, _} -> {ok, "User kicked successfully"};
+        Error -> Error
+    end.
+
+%% Removes a room occupant on behalf of the sender, who has to be allowed to do it
+-spec kick_user(jid:jid(), jid:jid(), jid:jid()) ->
           {ok | user_not_found | muc_server_not_found | room_not_found | not_room_member |
            not_allowed, iolist()}.
-change_affiliation(RoomJID, SenderJID, RecipientJID, Op) ->
-    M = #{user => SenderJID, room => RoomJID, recipient => RecipientJID, op => Op},
+kick_user(RoomJID, SenderJID, RecipientJID) ->
+    M = #{user => SenderJID, room => RoomJID, recipient => RecipientJID, new_aff => none},
     fold(M, [fun check_user/1, fun check_muc_domain/1, fun get_user_aff/1,
-             fun check_aff_permission/1, fun do_change_affiliation/1]).
+             fun check_aff_permission/1, fun kick_user/1]).
+
+%% Returns the users whose affiliation changed
+-spec set_user_affiliation(jid:jid(), jid:jid(), aff()) ->
+          {ok, aff_users()} |
+          {muc_server_not_found | room_not_found | not_room_member | not_allowed, iolist()}.
+set_user_affiliation(RoomJID, UserJID, Aff) ->
+    M = #{user => UserJID, room => RoomJID, new_aff => Aff},
+    fold(M, [fun check_muc_domain/1, fun get_user_aff/1, fun check_aff_differs/1,
+             fun do_set_user_affiliation/1]).
+
+%% Changes the affiliation of a room occupant on behalf of the sender, who has to be allowed to do it
+-spec set_user_affiliation(jid:jid(), jid:jid(), jid:jid(), aff()) ->
+          {ok, aff_users()} |
+          {user_not_found | muc_server_not_found | room_not_found | not_room_member | not_allowed, iolist()}.
+set_user_affiliation(RoomJID, SenderJID, RecipientJID, Aff) ->
+    M = #{user => SenderJID, room => RoomJID, recipient => RecipientJID, new_aff => Aff},
+    fold(M, [fun check_user/1, fun check_muc_domain/1, fun get_user_aff/1,
+             fun check_aff_permission/1, fun set_recipient_affiliation/1]).
 
 -spec send_message(jid:jid(), jid:jid(), binary()) ->
     {ok | user_not_found | muc_server_not_found | room_not_found | not_room_member, iolist()}.
@@ -264,14 +296,17 @@ do_change_room_config(#{user := UserJID, room := RoomJID, config := Config,
             ?VALIDATION_ERROR_RESULT(Key, Reason)
     end.
 
-check_aff_permission(M = #{user := UserJID, recipient := RecipientJID, aff := Aff, op := Op}) ->
-    case {Aff, Op} of
-        {member, remove} when RecipientJID =:= UserJID ->
-            M;
-        {owner, _} ->
-            M;
-        _ -> {not_allowed, "Given user does not have permission to change affiliations"}
-    end.
+%% An owner can change anyone, a member can only leave
+check_aff_permission(M = #{aff := owner}) -> M;
+check_aff_permission(M = #{user := UserJID, recipient := RecipientJID, aff := member, new_aff := none}) ->
+    case jid:are_bare_equal(UserJID, RecipientJID) of
+        true -> M;
+        false -> ?AFF_CHANGE_NOT_ALLOWED_RESULT
+    end;
+check_aff_permission(#{}) -> ?AFF_CHANGE_NOT_ALLOWED_RESULT.
+
+set_recipient_affiliation(#{room := RoomJID, recipient := RecipientJID, new_aff := Aff}) ->
+    set_user_affiliation(RoomJID, RecipientJID, Aff).
 
 check_delete_permission(M = #{aff := owner}) -> M;
 check_delete_permission(#{}) -> {not_allowed, "Given user cannot delete this room"}.
@@ -288,15 +323,30 @@ get_user_aff(M = #{muc_host_type := HostType, user := UserJID, room := RoomJID})
             ?ROOM_NOT_FOUND_RESULT
     end.
 
-do_change_affiliation(#{user := SenderJID, room := RoomJID, recipient := RecipientJID, op := Op}) ->
-    RecipientBare = jid:to_bare(RecipientJID),
-    S = jid:to_bare(SenderJID),
-    Changes = query(?NS_MUC_LIGHT_AFFILIATIONS,
-                    [affiliate(jid:to_binary(RecipientBare), op_to_aff(Op))]),
-    mongoose_router:route(
-      mongoose_acc:new(S, RoomJID, iq(jid:to_binary(S), jid:to_binary(RoomJID),
-                                         <<"set">>, [Changes]), ?LOCATION)),
-    {ok, "Affiliation change request sent successfully"}.
+check_aff_differs(#{aff := Aff, new_aff := Aff}) -> {ok, []};
+check_aff_differs(M) -> M.
+
+do_set_user_affiliation(#{user := UserJID, room := RoomJID, new_aff := Aff, muc_host_type := HostType}) ->
+    RoomBin = jid:to_binary(RoomJID),
+    UserBin = jid:to_binary(jid:to_bare(UserJID)),
+    Changes = query(?NS_MUC_LIGHT_AFFILIATIONS, [affiliate(UserBin, mod_muc_light_utils:aff2b(Aff))]),
+    %% room_new_affiliations handlers read the requested changes from the acc element
+    Acc = mongoose_acc:new(#{location => ?LOCATION, lserver => RoomJID#jid.lserver, host_type => HostType,
+                             element => iq(RoomBin, RoomBin, ~"set", [Changes]),
+                             from_jid => RoomJID, to_jid => RoomJID}),
+    case mod_muc_light:change_room_affiliations(RoomJID, [{jid:to_lus(UserJID), Aff}], Acc) of
+        {ok, AffUsersChanged} ->
+            {ok, AffUsersChanged};
+        {error, not_exists} ->
+            ?ROOM_NOT_FOUND_RESULT;
+        {error, item_not_found} ->
+            ?USER_NOT_ROOM_MEMBER_RESULT;
+        %% A concurrent request has already made this change
+        {error, {bad_request, ~"Meaningless change"}} ->
+            {ok, []};
+        {error, {bad_request, Msg}} ->
+            {not_allowed, Msg}
+    end.
 
 do_send_message(#{user := SenderJID, room := RoomJID, children := Children, attrs := ExtraAttrs}) ->
     SenderBare = jid:to_bare(SenderJID),
@@ -493,9 +543,6 @@ maybe_caller_jid(undefined, Params) ->
     Params;
 maybe_caller_jid(CallerJID, Params) ->
     Params#{caller_jid => CallerJID}.
-
-op_to_aff(add) -> <<"member">>;
-op_to_aff(remove) -> <<"none">>.
 
 fold({_, _} = Result, _) ->
     Result;

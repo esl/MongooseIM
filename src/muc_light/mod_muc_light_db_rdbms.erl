@@ -782,7 +782,7 @@ remove_user_transaction(HostType, {UserU, UserS} = UserUS, Version) ->
     lists:map(
       fun(RoomUS) ->
               {RoomUS, modify_aff_users_transaction(HostType,
-                         RoomUS, [{UserUS, none}], fun(_, _) -> ok end, Version)}
+                         RoomUS, [{UserUS, none}], fun(_, _, _) -> ok end, Version)}
       end, Rooms).
 
 %% ------------------------ Configuration manipulation ------------------------
@@ -843,7 +843,7 @@ modify_aff_users_transaction(HostType, RoomUS, RoomID, AffUsersChanges,
     AffUsers = decode_affs(AffUsersDB),
     case mod_muc_light_utils:change_aff_users(HostType, AffUsers, AffUsersChanges) of
         {ok, NewAffUsers, AffUsersChanged, JoiningUsers, _LeavingUsers} ->
-            case CheckFun(RoomUS, NewAffUsers) of
+            case CheckFun(RoomUS, AffUsers, NewAffUsers) of
                 ok ->
                     apply_aff_users_transaction(HostType, RoomID, AffUsersChanged, JoiningUsers),
                     {RoomU, RoomS} = RoomUS,
