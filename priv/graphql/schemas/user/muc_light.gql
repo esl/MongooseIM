@@ -13,19 +13,10 @@ type MUCLightUserMutation @protected @use(modules: ["mod_muc_light"]){
   "Remove a MUC Light room"
   deleteRoom(room: BareJID!): String
     @use(args: ["room"])
-  """
-  Kick a user from a MUC Light room, or leave the room if 'user' is omitted.
-  The user is removed before the result is returned.
-  A room owner can kick any occupant, other occupants can only leave.
-  It is an error if the user is not in the room,
-  or is its last owner and 'promote_on_last_owner_leave' is disabled
-  """
+  "Kick a user from a MUC Light room, or leave it if 'user' is omitted. Only a room owner can kick other users"
   kickUser(room: BareJID!, user: JID): String
     @use(args: ["room"])
-  """
-  Set the affiliation of a user who is in a MUC Light room. Returns the users whose affiliation changed.
-  A room owner can change any occupant, other occupants can only set their own affiliation to NONE
-  """
+  "Set the affiliation of a user who is in a MUC Light room. Only a room owner can change other users"
   setUserAffiliation(room: BareJID!, user: JID!, affiliation: Affiliation!): [RoomUser!]
     @use(args: ["room"])
   "Send a message to a MUC Light room"

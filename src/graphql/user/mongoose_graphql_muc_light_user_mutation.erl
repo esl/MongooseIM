@@ -11,21 +11,21 @@
 -import(mongoose_graphql_muc_light_helper, [make_room/1, make_ok_user/1, prepare_blocking_items/1,
                                             null_to_default/2, config_to_map/3]).
 
-execute(Ctx, _Obj, <<"createRoom">>, Args) ->
+execute(Ctx, _Obj, ~"createRoom", Args) ->
     create_room(Ctx, Args);
-execute(Ctx, _Obj, <<"changeRoomConfiguration">>, Args) ->
+execute(Ctx, _Obj, ~"changeRoomConfiguration", Args) ->
     change_room_config(Ctx, Args);
-execute(Ctx, _Obj, <<"inviteUser">>, Args) ->
+execute(Ctx, _Obj, ~"inviteUser", Args) ->
     invite_user(Ctx, Args);
-execute(Ctx, _Obj, <<"deleteRoom">>, Args) ->
+execute(Ctx, _Obj, ~"deleteRoom", Args) ->
     delete_room(Ctx, Args);
-execute(Ctx, _Obj, <<"kickUser">>, Args) ->
+execute(Ctx, _Obj, ~"kickUser", Args) ->
     kick_user(Ctx, Args);
 execute(Ctx, _Obj, ~"setUserAffiliation", Args) ->
     set_user_affiliation(Ctx, Args);
-execute(Ctx, _Obj, <<"sendMessageToRoom">>, Args) ->
+execute(Ctx, _Obj, ~"sendMessageToRoom", Args) ->
     send_msg_to_room(Ctx, Args);
-execute(Ctx, _Obj, <<"setBlockingList">>, Args) ->
+execute(Ctx, _Obj, ~"setBlockingList", Args) ->
     set_blocking_list(Ctx, Args).
 
 -spec create_room(map(), map()) -> {ok, map()} | {error, resolver_error()}.

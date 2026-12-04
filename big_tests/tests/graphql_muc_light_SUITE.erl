@@ -1609,7 +1609,6 @@ admin_set_user_affiliation_last_occupant_story(Config, Alice) ->
     {ok, #{jid := #jid{luser = RoomID} = RoomJID}} =
         create_room(MUCServer, ~"first room", ~"subject", AliceBin),
     RoomBin = jid:to_binary(RoomJID),
-    escalus:wait_for_stanzas(Alice, 5, 500),
     Res = set_user_affiliation(RoomBin, AliceBin, ~"NONE", Config),
     ?assertEqual(room_users([{Alice, ~"NONE"}]),
                  sorted_room_users(get_ok_value(?SET_USER_AFFILIATION_PATH, Res))),
@@ -1639,7 +1638,9 @@ admin_set_user_affiliation_over_occupant_limit(Config) ->
 admin_set_user_affiliation_over_occupant_limit_story(Config, Alice, Bob) ->
     RoomJID = create_room_with_member(Config, Alice, Bob),
     RoomBin = jid:to_binary(RoomJID),
-    % The limit is lowered below the current size of the room
+    % The limit is lowered below the current size of the room.
+    % setUserAffiliation cannot add users, so it does not check the limit
+    % and therefore the lowered limit in config does not affect the result
     dynamic_modules:ensure_modules(domain_helper:host_type(), muc_light_with_opts(#{max_occupants => 1})),
     Res = set_user_affiliation(RoomBin, escalus_client:short_jid(Bob), ~"OWNER", Config),
     ?assertEqual(room_users([{Alice, ~"MEMBER"}, {Bob, ~"OWNER"}]),
@@ -2245,7 +2246,8 @@ create_room_with_member(MUCServer, Owner, Member, _Config) ->
     {ok, #{jid := RoomJID}} = create_room(MUCServer, ~"first room", ~"subject", OwnerBin),
     {ok, _} = invite_user(RoomJID, OwnerBin, escalus_client:short_jid(Member)),
     ?assertEqual(2, length(get_room_aff(RoomJID))),
-    [escalus:wait_for_stanzas(Client, 5, 500) || Client <- [Owner, Member]],
+    % Creating the room sends no stanzas, the invitation sends one affiliation message to each of them
+    [escalus:wait_for_stanza(Client) || Client <- [Owner, Member]],
     RoomJID.
 
 room_users(ClientsWithAffs) ->

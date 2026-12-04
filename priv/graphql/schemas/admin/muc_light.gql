@@ -16,11 +16,7 @@ type MUCLightAdminMutation @use(modules: ["mod_muc_light"]) @protected{
   "Remove a MUC Light room"
   deleteRoom(room: BareJID!): String
     @protected(type: DOMAIN, args: ["room"]) @use(args: ["room"])
-  """
-  Kick a user from a MUC Light room. The user is removed before the result is returned.
-  It is an error if the user is not in the room,
-  or is its last owner and 'promote_on_last_owner_leave' is disabled
-  """
+  "Kick a user from a MUC Light room. Fails if the user is not in the room or cannot leave it as the last owner"
   kickUser(room: BareJID!, user: JID!): String
     @protected(type: DOMAIN, args: ["room"]) @use(args: ["room"])
   "Set the affiliation of a user who is in a MUC Light room. Returns the users whose affiliation changed"
