@@ -156,17 +156,18 @@ iq_handler(Acc, _From, IQ, _CC) ->
 
 -spec user_send_message(mongoose_acc:t(), mongoose_c2s_hooks:params(), gen_hook:extra()) ->
     mongoose_c2s_hooks:result().
-user_send_message(Acc, _, _) ->
+user_send_message(Acc, #{c2s_data := C2SData}, _) ->
+    JID = mongoose_c2s:get_jid(C2SData),
     {From, To, Packet} = mongoose_acc:packet(Acc),
-    check_and_forward(Acc, From, To, Packet, sent),
+    check_and_forward(Acc, JID, From, To, Packet, sent),
     {ok, Acc}.
 
 -spec user_receive_message(mongoose_acc:t(), mongoose_c2s_hooks:params(), gen_hook:extra()) ->
       mongoose_c2s_hooks:result().
 user_receive_message(Acc, #{c2s_data := C2SData}, _) ->
     JID = mongoose_c2s:get_jid(C2SData),
-    {_, To, Packet} = mongoose_acc:packet(Acc),
-    check_and_forward(Acc, JID, To, Packet, received),
+    {From, To, Packet} = mongoose_acc:packet(Acc),
+    check_and_forward(Acc, JID, From, To, Packet, received),
     {ok, Acc}.
 
 -spec remove_connection(Acc, Params, Extra) -> {ok, Acc} when
@@ -182,9 +183,9 @@ remove_connection(Acc, #{jid := JID}, _) ->
 % - registered to the user_send_message hook, to be called only once even for multicast
 % - do not support "private" message mode, and do not modify the original packet in any way
 % - we also replicate "read" notifications
--spec check_and_forward(mongoose_acc:t(), jid:jid(), jid:jid(), exml:element(), direction()) -> ok | stop.
-check_and_forward(Acc, JID, To, Packet, Direction) ->
-    case should_forward(Packet, To, Direction) of
+-spec check_and_forward(mongoose_acc:t(), jid:jid(), jid:jid(), jid:jid(), exml:element(), direction()) -> ok | stop.
+check_and_forward(Acc, JID, From, To, Packet, Direction) ->
+    case should_forward(Packet, From, Direction) of
         false -> stop;
         true -> send_copies(Acc, JID, To, Packet, Direction)
     end.
@@ -194,12 +195,13 @@ check_and_forward(Acc, JID, To, Packet, Direction) ->
 %%%===================================================================
 
 -spec should_forward(exml:element(), jid:jid(), direction()) -> boolean().
-should_forward(Packet, To, Direction) ->
+should_forward(Packet, From, Direction) ->
     (not is_carbon_private(Packet)) andalso
     (not has_nocopy_hint(Packet)) andalso
     (not is_received(Packet)) andalso
     (not is_sent(Packet)) andalso
-    (is_chat(Packet) orelse is_valid_muc(Packet, To, Direction)).
+    ((is_chat(Packet) andalso not is_received_private_muc(Packet, From, Direction))
+     orelse is_valid_muc(Packet, Direction)).
 
 -spec is_chat(exml:element()) -> boolean().
 is_chat(Packet) ->
@@ -212,13 +214,11 @@ is_chat(Packet) ->
         _ -> false
     end.
 
--spec is_valid_muc(exml:element(), jid:jid(), direction()) -> boolean().
-is_valid_muc(_, _, sent) ->
+-spec is_valid_muc(exml:element(), direction()) -> boolean().
+is_valid_muc(_, sent) ->
     false;
-is_valid_muc(Packet, To, _) ->
-    is_mediated_invitation(Packet) orelse
-    is_direct_muc_invitation(Packet) orelse
-    is_received_private_muc(Packet, To).
+is_valid_muc(Packet, _) ->
+    is_mediated_invitation(Packet) orelse is_direct_muc_invitation(Packet).
 
 -spec is_mediated_invitation(exml:element()) -> boolean().
 is_mediated_invitation(Packet) ->
@@ -231,11 +231,11 @@ is_mediated_invitation(Packet) ->
 is_direct_muc_invitation(Packet) ->
     undefined =/= exml_query:subelement_with_name_and_ns(Packet, <<"x">>, ?NS_CONFERENCE).
 
--spec is_received_private_muc(exml:element(), jid:jid()) -> boolean().
-is_received_private_muc(_, #jid{lresource = <<>>}) ->
-    false;
-is_received_private_muc(Packet, _) ->
-    undefined =/= exml_query:subelement_with_name_and_ns(Packet, <<"x">>, ?NS_MUC_USER).
+-spec is_received_private_muc(exml:element(), jid:jid(), direction()) -> boolean().
+is_received_private_muc(Packet, #jid{lresource = LResource}, received) when LResource =/= ~"" ->
+    undefined =/= exml_query:subelement_with_name_and_ns(Packet, ~"x", ?NS_MUC_USER);
+is_received_private_muc(_Packet, _From, _Direction) ->
+    false.
 
 -spec has_nocopy_hint(exml:element()) -> boolean().
 has_nocopy_hint(Packet) ->
