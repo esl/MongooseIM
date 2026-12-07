@@ -19,6 +19,7 @@
 all() ->
     [
      {group, basic},
+     {group, strip_invalid_from},
      {group, backwards_compatible_session}
     ].
 
@@ -28,6 +29,8 @@ groups() ->
       [
        client_sets_stream_from_server_answers_with_to,
        stream_from_does_not_match_sasl_jid_results_in_stream_error,
+       unexpected_from_jid_is_rejected,
+       malformed_from_jid_is_rejected,
        two_users_can_log_and_chat,
        too_big_stanza_is_rejected,
        too_big_opening_tag_is_rejected,
@@ -35,6 +38,8 @@ groups() ->
        verify_session_establishment_is_not_announced,
        invalid_resource_fails_to_log
       ]},
+     {strip_invalid_from, [parallel], [unexpected_from_jid_is_stripped,
+                                       malformed_from_jid_is_stripped]},
      {backwards_compatible_session, [parallel],
       [
        verify_session_establishment_is_announced
@@ -67,10 +72,14 @@ init_per_group(basic, Config) ->
     configure_c2s_listener(Config3, #{backwards_compatible_session => false,
                                       max_stanza_size => ?MAX_STANZA_SIZE}),
     Config3;
+init_per_group(strip_invalid_from, Config) ->
+    Config1 = save_c2s_listener(Config),
+    configure_c2s_listener(Config1, #{invalid_from_policy => strip}),
+    Config1;
 init_per_group(backwards_compatible_session, Config) ->
     Config.
 
-end_per_group(basic, Config) ->
+end_per_group(Group, Config) when Group =:= basic; Group =:= strip_invalid_from ->
     escalus_fresh:clean(),
     restore_c2s_listener(Config),
     Config;
@@ -113,6 +122,50 @@ stream_from_does_not_match_sasl_jid_results_in_stream_error(Config) ->
             escalus:assert(is_stream_end, escalus_client:wait_for_stanza(Alice)),
             true = escalus_connection:wait_for_close(Alice, timer:seconds(1))
     end.
+
+unexpected_from_jid_is_stripped(Config) ->
+    escalus:fresh_story(Config, [{alice, 1}, {bob, 1}], fun unexpected_from_jid_is_stripped_story/2).
+
+unexpected_from_jid_is_stripped_story(Alice, Bob) ->
+    Body = ~"Invalid sender",
+    Stanza = escalus_stanza:chat(escalus_client:username(Alice), Bob, Body),
+    escalus_client:send(Alice, Stanza),
+    Received = escalus_client:wait_for_stanza(Bob),
+    escalus:assert(is_chat_message_from_to,
+                   [escalus_client:full_jid(Alice), escalus_client:full_jid(Bob), Body], Received).
+
+unexpected_from_jid_is_rejected(Config) ->
+    escalus:fresh_story_with_config(Config, [{alice, 1}, {bob, 1}],
+                                    fun unexpected_from_jid_is_rejected_story/3).
+
+unexpected_from_jid_is_rejected_story(Config, Alice, Bob) ->
+    Stanza = escalus_stanza:chat(escalus_client:username(Alice), Bob, ~"Invalid sender"),
+    escalus_client:send(Alice, Stanza),
+    escalus:assert(is_stream_error, [~"invalid-from", ~""], escalus_client:wait_for_stanza(Alice)),
+    escalus:assert(is_stream_end, escalus_client:wait_for_stanza(Alice)),
+    escalus_client:wait_for_close(Config, Alice, timer:seconds(1)).
+
+malformed_from_jid_is_stripped(Config) ->
+    escalus:fresh_story(Config, [{alice, 1}, {bob, 1}], fun malformed_from_jid_is_stripped_story/2).
+
+malformed_from_jid_is_stripped_story(Alice, Bob) ->
+    Body = ~"Invalid sender",
+    Stanza = escalus_stanza:chat(~"@invalid", Bob, Body),
+    escalus_client:send(Alice, Stanza),
+    Received = escalus_client:wait_for_stanza(Bob),
+    escalus:assert(is_chat_message_from_to,
+                   [escalus_client:full_jid(Alice), escalus_client:full_jid(Bob), Body], Received).
+
+malformed_from_jid_is_rejected(Config) ->
+    escalus:fresh_story_with_config(Config, [{alice, 1}, {bob, 1}],
+                                    fun malformed_from_jid_is_rejected_story/3).
+
+malformed_from_jid_is_rejected_story(Config, Alice, Bob) ->
+    Stanza = escalus_stanza:chat(~"@invalid", Bob, ~"Invalid sender"),
+    escalus_client:send(Alice, Stanza),
+    escalus:assert(is_stream_error, [~"invalid-from", ~""], escalus_client:wait_for_stanza(Alice)),
+    escalus:assert(is_stream_end, escalus_client:wait_for_stanza(Alice)),
+    escalus_client:wait_for_close(Config, Alice, timer:seconds(1)).
 
 two_users_can_log_and_chat(Config) ->
     escalus:fresh_story(Config,
