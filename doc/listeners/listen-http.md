@@ -52,6 +52,10 @@ Path for this handler.
 The recommended configuration is shown in [Example 1](#example-1-bosh-and-ws) below.
 To handle incoming BOSH traffic you need to configure [`service_bosh`](../configuration/Services.md#service_bosh) in the `services` section as well.
 
+### `listen.http.handlers.mongoose_bosh_handler.invalid_from_policy`
+
+Same as the [C2S option](listen-c2s.md#listenc2sinvalid_from_policy).
+
 ## Handler types: WebSockets - `mongoose_websocket_handler`
 
 The recommended configuration is shown in [Example 1](#example-1-bosh-and-ws) below.
@@ -88,6 +92,10 @@ Same as the [XMPP option](../configuration/listen.md#listenstate_timeout).
 ### `listen.http.handlers.mongoose_websocket_handler.backwards_compatible_session`
 
 Same as the [C2S option](listen-c2s.md#listenc2sbackwards_compatible_session).
+
+### `listen.http.handlers.mongoose_websocket_handler.invalid_from_policy`
+
+Same as the [C2S option](listen-c2s.md#listenc2sinvalid_from_policy).
 
 ## Handler types: GraphQL API - `mongoose_graphql_handler`
 
