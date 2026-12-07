@@ -22,10 +22,12 @@
   [[listen.http.handlers.mongoose_bosh_handler]]
     host = "_"
     path = "/http-bind"
+    invalid_from_policy = "strip"
 
   [[listen.http.handlers.mongoose_websocket_handler]]
     host = "_"
     path = "/ws-xmpp"
+    invalid_from_policy = "strip"
 
 [[listen.http]]
   port = 5285
@@ -49,6 +51,7 @@
 
 [[listen.c2s]]
   port = 5222
+  invalid_from_policy = "strip"
   access = "c2s"
   shaper = "normal"
   max_stanza_size = 65536
