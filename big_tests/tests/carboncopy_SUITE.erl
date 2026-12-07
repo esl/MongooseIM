@@ -41,8 +41,8 @@ groups() ->
          normal_message_with_chat_marker_is_carbon_copied]},
      {muc, [parallel],
         [group_chat_is_not_carbon_copied,
-         local_user_to_muc_participant_is_carbon_copied,
-         muc_participant_to_local_user_is_not_carbon_copied]}].
+         muc_private_message_is_carbon_copied_to_sender,
+         muc_private_message_is_not_carbon_copied_to_recipient]}].
 
 %%%===================================================================
 %%% Overall setup/teardown
@@ -274,34 +274,38 @@ group_chat_is_not_carbon_copied(Config) ->
             ?assertEqual([], escalus_client:peek_stanzas(Alice2))
       end).
 
-local_user_to_muc_participant_is_carbon_copied(Config) ->
+muc_private_message_is_carbon_copied_to_sender(Config) ->
+    escalus:fresh_story(Config, [{alice, 1}, {bob, 2}],
+        fun(Alice, Bob1, Bob2) ->
+            enable_carbons([Bob1, Bob2]),
+            RoomCfg = muc_helper:start_fresh_room(Config, inbox_helper:extract_user_specs(Bob1), ~"some_friendly_name", default),
+            muc_helper:enter_room(RoomCfg, [{Alice, ~"cool_alice"}, {Bob1, ~"cool_bob"}]),
+            RoomJid = proplists:get_value(room_jid, RoomCfg),
+            Body = ~"Hello!",
+            Stanza = escalus_stanza:chat_to(<<RoomJid/binary, "/cool_alice">>, Body),
+
+            escalus:send(Bob1, Stanza),
+            escalus:assert(is_chat_message, [Body], escalus:wait_for_stanza(Alice)),
+            escalus:assert(is_forwarded_sent_message,
+                           [escalus_client:full_jid(Bob1), <<RoomJid/binary, "/cool_alice">>, Body],
+                           escalus:wait_for_stanza(Bob2))
+      end).
+
+muc_private_message_is_not_carbon_copied_to_recipient(Config) ->
     escalus:fresh_story(Config, [{alice, 2}, {bob, 1}],
         fun(Alice1, Alice2, Bob) ->
             enable_carbons([Alice1, Alice2]),
-            RoomCfg = muc_helper:start_fresh_room(Config, inbox_helper:extract_user_specs(Bob), <<"some_friendly_name">>, default),
-            muc_helper:enter_room(RoomCfg, [{Alice1, <<"cool_alice">>}, {Bob, <<"cool_bob">>}]),
+            RoomCfg = muc_helper:start_fresh_room(Config, inbox_helper:extract_user_specs(Bob), ~"some_friendly_name", default),
+            muc_helper:enter_room(RoomCfg, [{Alice1, ~"cool_alice"}, {Bob, ~"cool_bob"}]),
             RoomJid = proplists:get_value(room_jid, RoomCfg),
-            Body = <<"Hello!">>,
+            Body = ~"Hello!",
             Stanza = escalus_stanza:chat_to(<<RoomJid/binary, "/cool_alice">>, Body),
 
             escalus:send(Bob, Stanza),
-            escalus:wait_for_stanza(Alice1),
-            carboncopy_helper:wait_for_carbon_chat_with_body(Alice2, Body, #{from => <<RoomJid/binary, "/cool_bob">>, to => Alice1})
-      end).
-
-muc_participant_to_local_user_is_not_carbon_copied(Config) ->
-    escalus:fresh_story(Config, [{alice, 2}, {bob, 1}],
-        fun(Alice1, Alice2, Bob) ->
-            enable_carbons([Alice1, Alice2]),
-            RoomCfg = muc_helper:start_fresh_room(Config, inbox_helper:extract_user_specs(Bob), <<"some_friendly_name">>, default),
-            muc_helper:enter_room(RoomCfg, [{Alice1, <<"cool_alice">>}, {Bob, <<"cool_bob">>}]),
-            RoomJid = proplists:get_value(room_jid, RoomCfg),
-            Body = <<"Hello!">>,
-            Stanza = escalus_stanza:chat(<<RoomJid/binary, "/cool_bob">>, Alice1, Body),
-
-            escalus:send(Bob, Stanza),
-            escalus:wait_for_stanza(Alice1),
-            ?assertEqual([], escalus_client:peek_stanzas(Alice2))
+            Received = escalus:wait_for_stanza(Alice1),
+            escalus:assert(is_chat_message, [Body], Received),
+            escalus:assert(is_stanza_from, [<<RoomJid/binary, "/cool_bob">>], Received),
+            ?assertEqual([], escalus_client:wait_for_stanzas(Alice2, 1, 500))
       end).
 
 %%
