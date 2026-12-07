@@ -48,12 +48,15 @@ config_spec() ->
                        <<"max_stanza_size">> => #option{type = int_or_infinity,
                                                         validate = positive},
                        <<"state_timeout">> => #option{type = int_or_infinity,
-                                                          validate = non_negative},
-                       <<"backwards_compatible_session">> => #option{type = boolean}},
+                                                      validate = non_negative},
+                       <<"backwards_compatible_session">> => #option{type = boolean},
+                       <<"invalid_from_policy">> => #option{type = atom,
+                                                            validate = {enum, [reject, strip]}}},
              defaults = #{<<"timeout">> => 60000,
                           <<"max_stanza_size">> => infinity,
                           <<"state_timeout">> => 5000,
-                          <<"backwards_compatible_session">> => true}
+                          <<"backwards_compatible_session">> => true,
+                          <<"invalid_from_policy">> => reject}
             }.
 
 %% mongoose_http_handler instrumentation
@@ -188,13 +191,15 @@ maybe_start_fsm([#xmlel{ name = <<"open">> }],
                 #ws_state{fsm_pid = undefined,
                           opts = #{ip_tuple := IPTuple, port := Port,
                                    state_timeout := StateTimeout,
-                                   backwards_compatible_session := BackwardsCompatible}} = State) ->
+                                   backwards_compatible_session := BackwardsCompatible,
+                                   invalid_from_policy := InvalidFromPolicy}} = State) ->
     Opts = #{
         access => all,
         shaper => none,
         max_stanza_size => 0,
         state_timeout => StateTimeout,
         backwards_compatible_session => BackwardsCompatible,
+        invalid_from_policy => InvalidFromPolicy,
         module => ejabberd_cowboy,
         connection_type => c2s,
         hibernate_after => 0,

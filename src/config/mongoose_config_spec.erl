@@ -291,9 +291,12 @@ xmpp_listener_extra(<<"c2s">>) ->
                                                  validate = {module, ejabberd_auth}},
                                  validate = unique},
                        <<"backwards_compatible_session">> => #option{type = boolean},
+                       <<"invalid_from_policy">> => #option{type = atom,
+                                                            validate = {enum, [reject, strip]}},
                        <<"tls">> => tls([server, xmpp])},
              defaults = #{<<"access">> => all,
-                          <<"backwards_compatible_session">> => true
+                          <<"backwards_compatible_session">> => true,
+                          <<"invalid_from_policy">> => reject
                          }};
 xmpp_listener_extra(<<"component">>) ->
     #section{items = #{<<"access">> => #option{type = atom,

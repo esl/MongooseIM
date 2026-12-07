@@ -164,11 +164,11 @@ handle_event(internal, #xmlel{name = <<"iq">>} = El, wait_for_session_establishm
         _ ->
             handle_foreign_packet(StateData, C2SState, El)
     end;
-handle_event(internal, #xmlel{} = El, session_established = C2SState, StateData) ->
-    case verify_from(El, StateData#c2s_data.jid) of
-        false ->
+handle_event(internal, #xmlel{} = El0, session_established = C2SState, StateData) ->
+    case apply_from_policy(El0, StateData#c2s_data.jid, StateData#c2s_data.listener_opts) of
+        error ->
             c2s_stream_error(StateData, mongoose_xmpp_errors:invalid_from());
-        true ->
+        {ok, El} ->
             case verify_to(El) of
                 true ->
                     handle_c2s_packet(StateData, C2SState, El);
@@ -726,7 +726,19 @@ maybe_retry_state({wait_for_sasl_response, SaslAcc, Retries}) ->
 maybe_retry_state(?EXT_C2S_STATE(_) = State) ->
     State.
 
-%% @doc Check 'from' attribute in stanza RFC 6120 Section 8.1.2.1
+-spec apply_from_policy(exml:element(), jid:jid(), mongoose_listener:options()) ->
+    {ok, exml:element()} | error.
+apply_from_policy(El, StateJid, LOpts) ->
+    case verify_from(El, StateJid) of
+        true ->
+            {ok, El};
+        false ->
+            case maps:get(invalid_from_policy, LOpts) of
+                reject -> error;
+                strip -> {ok, jlib:remove_attr(~"from", El)}
+            end
+    end.
+
 -spec verify_from(exml:element(), jid:jid()) -> boolean().
 verify_from(El, StateJid) ->
     case exml_query:attr(El, <<"from">>) of
