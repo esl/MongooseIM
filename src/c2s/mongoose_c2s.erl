@@ -164,19 +164,15 @@ handle_event(internal, #xmlel{name = <<"iq">>} = El, wait_for_session_establishm
         _ ->
             handle_foreign_packet(StateData, C2SState, El)
     end;
-handle_event(internal, #xmlel{} = El, session_established = C2SState, StateData) ->
-    case verify_from(El, StateData#c2s_data.jid) of
-        false ->
-            c2s_stream_error(StateData, mongoose_xmpp_errors:invalid_from());
+handle_event(internal, #xmlel{} = El0, session_established = C2SState, StateData) ->
+    El = jlib:remove_attr(~"from", El0),
+    case verify_to(El) of
         true ->
-            case verify_to(El) of
-                true ->
-                    handle_c2s_packet(StateData, C2SState, El);
-                false ->
-                    Err = jlib:make_error_reply(El, mongoose_xmpp_errors:jid_malformed()),
-                    Acc = send_element_from_server_jid(StateData, Err),
-                    handle_state_after_packet(StateData, C2SState, Acc)
-            end
+            handle_c2s_packet(StateData, C2SState, El);
+        false ->
+            Err = jlib:make_error_reply(El, mongoose_xmpp_errors:jid_malformed()),
+            Acc = send_element_from_server_jid(StateData, Err),
+            handle_state_after_packet(StateData, C2SState, Acc)
     end;
 
 handle_event(internal, {flush, Acc}, C2SState, StateData) ->
@@ -725,22 +721,6 @@ maybe_retry_state({wait_for_sasl_response, SaslAcc, Retries}) ->
     {wait_for_sasl_response, SaslAcc, Retries - 1};
 maybe_retry_state(?EXT_C2S_STATE(_) = State) ->
     State.
-
-%% @doc Check 'from' attribute in stanza RFC 6120 Section 8.1.2.1
--spec verify_from(exml:element(), jid:jid()) -> boolean().
-verify_from(El, StateJid) ->
-    case exml_query:attr(El, <<"from">>) of
-        undefined -> true;
-        GJid ->
-            case jid:from_binary(GJid) of
-                error ->
-                    false;
-                #jid{lresource = <<>>} = GivenJid ->
-                    jid:are_bare_equal(GivenJid, StateJid);
-                #jid{} = GivenJid ->
-                    jid:are_equal(GivenJid, StateJid)
-            end
-    end.
 
 verify_to(El) ->
     case exml_query:attr(El, <<"to">>) of

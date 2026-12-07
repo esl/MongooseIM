@@ -356,18 +356,11 @@ stream_error(Config) ->
     escalus:story(
       Config, [{?config(user, Config), 1}],
       fun(Carol) ->
-              %% Send a stanza with invalid 'from'
-              %% attribute to trigger a stream error from
-              %% the server.
-              Domain = domain(),
-              BadMessage = escalus_stanza:chat(
-                             <<"not_carol@", Domain/binary>>,
-                             <<"geralt@", Domain/binary>>,
-                             <<"I am not Carol">>),
-              escalus_client:send(Carol, BadMessage),
-              escalus:assert(is_stream_error, [<<"invalid-from">>, <<>>],
+              %% Reusing the resource closes the old stream with a conflict error.
+              {ok, _} = escalus_client:start(Config, ?config(user, Config),
+                                             escalus_client:resource(Carol)),
+              escalus:assert(is_stream_error, [~"conflict", ~""],
                              escalus_client:wait_for_stanza(Carol)),
-              %% connection should be closed, let's wait
               escalus_client:wait_for_close(Config, Carol, timer:seconds(1))
       end).
 
