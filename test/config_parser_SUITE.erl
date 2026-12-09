@@ -183,6 +183,7 @@ groups() ->
                             mod_csi,
                             mod_disco,
                             mod_external_filter,
+                            mod_filter,
                             mod_inbox,
                             mod_global_distrib,
                             mod_global_distrib_connections,
@@ -1708,6 +1709,15 @@ mod_external_filter(_Config) ->
     ?errh(T(#{<<"pool_tag">> => <<>>})),
     ?errh(T(#{<<"pool_tag">> => 123})),
     ?errh(T(#{})).
+
+mod_filter(_Config) ->
+    check_module_defaults(mod_filter),
+    P = [modules, mod_filter, rules],
+    T = fun(Rules) -> #{~"modules" => #{~"mod_filter" => #{~"rules" => Rules}}} end,
+    ?cfgh(P, [], T([])),
+    ?cfgh(P, [#{action => allow}], T([#{~"action" => ~"allow"}])),
+    ?errh(T(#{})),
+    ?errh(T([#{~"action" => ~"drop"}])).
 
 mod_inbox(_Config) ->
     check_module_defaults(mod_inbox),
