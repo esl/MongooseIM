@@ -43,6 +43,7 @@ all() ->
      {group, essential_https},
      {group, chat},
      {group, chat_https},
+     {group, strip_invalid_from},
      {group, time},
      {group, acks},
      {group, server_acks},
@@ -58,6 +59,7 @@ groups() ->
      {essential_https, [sequence], essential_test_cases()},
      {chat, [shuffle], chat_test_cases()},
      {chat_https, [shuffle], chat_test_cases()},
+     {strip_invalid_from, [parallel], [unexpected_from_jid_is_stripped]},
      {time, [parallel], time_test_cases()},
      {acks, [shuffle], acks_test_cases()},
      {server_acks, [], [server_acks]},
@@ -88,7 +90,7 @@ chat_test_cases() ->
      cant_send_invalid_rid,
      multiple_stanzas,
      namespace,
-     stream_error
+     unexpected_from_jid_is_rejected
     ].
 
 time_test_cases() ->
@@ -123,6 +125,11 @@ end_per_suite(Config) ->
     escalus_fresh:clean(),
     escalus:end_per_suite(Config).
 
+init_per_group(strip_invalid_from, Config) ->
+    dynamic_services:ensure_services(required_services(strip_invalid_from)),
+    Listeners = mongoose_helper:get_listeners(mim(), #{module => ejabberd_cowboy}),
+    [mongoose_helper:restart_listener(mim(), update_listener(L)) || L <- Listeners],
+    [{original_listeners, Listeners}, {user, carol} | Config];
 init_per_group(time, Config) ->
     dynamic_services:ensure_services(required_services(time)),
     Config;
@@ -142,6 +149,9 @@ init_per_group(GroupName, Config) ->
     Config1 = escalus:create_users(Config, escalus:get_users([carol, carol_s, geralt, alice])),
     [{user, carol} | Config1].
 
+end_per_group(strip_invalid_from, Config) ->
+    [mongoose_helper:restart_listener(mim(), L) || L <- ?config(original_listeners, Config)],
+    ok;
 end_per_group(GroupName, _Config) when GroupName =:= time;
                                        GroupName =:= essential;
                                        GroupName =:= without_bosh;
@@ -164,6 +174,14 @@ end_per_testcase(CaseName, Config) ->
     escalus:end_per_testcase(CaseName, Config).
 
 %% Module configuration per group
+
+update_listener(Listener = #{handlers := Handlers}) ->
+    Listener#{handlers := lists:map(fun update_handler/1, Handlers)}.
+
+update_handler(Handler = #{module := mongoose_bosh_handler}) ->
+    Handler#{invalid_from_policy => strip};
+update_handler(Handler) ->
+    Handler.
 
 required_services(without_bosh) ->
     [{service_bosh, stopped}];
@@ -352,24 +370,28 @@ get_fusco_connection(Config) ->
     {ok, Client} = fusco_cp:start_link({binary_to_list(Host), Port, UseSSL}, Opts, 1),
     {Server, Path, Client}.
 
-stream_error(Config) ->
-    escalus:story(
-      Config, [{?config(user, Config), 1}],
-      fun(Carol) ->
-              %% Send a stanza with invalid 'from'
-              %% attribute to trigger a stream error from
-              %% the server.
-              Domain = domain(),
-              BadMessage = escalus_stanza:chat(
-                             <<"not_carol@", Domain/binary>>,
-                             <<"geralt@", Domain/binary>>,
-                             <<"I am not Carol">>),
-              escalus_client:send(Carol, BadMessage),
-              escalus:assert(is_stream_error, [<<"invalid-from">>, <<>>],
-                             escalus_client:wait_for_stanza(Carol)),
-              %% connection should be closed, let's wait
-              escalus_client:wait_for_close(Config, Carol, timer:seconds(1))
-      end).
+unexpected_from_jid_is_stripped(Config) ->
+    escalus:fresh_story(Config, [{?config(user, Config), 1}, {alice, 1}],
+                        fun unexpected_from_jid_is_stripped_story/2).
+
+unexpected_from_jid_is_stripped_story(Carol, Alice) ->
+    Body = ~"Invalid sender",
+    Stanza = escalus_stanza:chat(escalus_client:username(Carol), Alice, Body),
+    escalus_client:send(Carol, Stanza),
+    Received = escalus_client:wait_for_stanza(Alice),
+    escalus:assert(is_chat_message_from_to,
+                   [escalus_client:full_jid(Carol), escalus_client:full_jid(Alice), Body],
+                   Received).
+
+unexpected_from_jid_is_rejected(Config) ->
+    escalus:fresh_story_with_config(Config, [{?config(user, Config), 1}, {alice, 1}],
+                                    fun unexpected_from_jid_is_rejected_story/3).
+
+unexpected_from_jid_is_rejected_story(Config, Carol, Alice) ->
+    Stanza = escalus_stanza:chat(escalus_client:username(Carol), Alice, ~"Invalid sender"),
+    escalus_client:send(Carol, Stanza),
+    escalus:assert(is_stream_error, [~"invalid-from", ~""], escalus_client:wait_for_stanza(Carol)),
+    escalus_client:wait_for_close(Config, Carol, timer:seconds(1)).
 
 interleave_requests(Config) ->
     escalus:story(Config, [{geralt, 1}], fun(Geralt) ->

@@ -149,6 +149,7 @@ options("mongooseim-pgsql") ->
       [config([listen, c2s],
               #{port => 5222,
                 access => c2s,
+                invalid_from_policy => strip,
                 shaper => normal,
                 max_stanza_size => 65536,
                 tls => #{certfile => "priv/cert.pem",
@@ -191,9 +192,9 @@ options("mongooseim-pgsql") ->
               #{port => 5280,
                 handlers =>
                     [config([listen, http, handlers, mongoose_bosh_handler],
-                            #{host => '_', path => "/http-bind"}),
+                            #{host => '_', path => "/http-bind", invalid_from_policy => strip}),
                      config([listen, http, handlers, mongoose_websocket_handler],
-                            #{host => '_', path => "/ws-xmpp"})
+                            #{host => '_', path => "/ws-xmpp", invalid_from_policy => strip})
                     ],
                 transport => #{num_acceptors => 10, max_connections => 1024}
                }),
@@ -1104,12 +1105,15 @@ default_config([listen, http]) ->
                                 protocol => default_config([listen, http, protocol]),
                                 handlers => [],
                                 connection_type => http};
+default_config([listen, http, handlers, mongoose_bosh_handler]) ->
+    #{module => mongoose_bosh_handler, invalid_from_policy => reject};
 default_config([listen, http, handlers, mongoose_websocket_handler]) ->
     #{timeout => 60000,
       max_stanza_size => infinity,
       module => mongoose_websocket_handler,
       state_timeout => 5000,
-      backwards_compatible_session => true};
+      backwards_compatible_session => true,
+      invalid_from_policy => reject};
 default_config([listen, http, handlers, mongoose_graphql_handler]) ->
     #{module => mongoose_graphql_handler,
       schema_endpoint => admin,
@@ -1126,6 +1130,7 @@ default_config([listen, http, tls]) ->
 default_config([listen, c2s]) ->
     (common_xmpp_listener_config())#{module => mongoose_c2s_listener,
                                      backwards_compatible_session => true,
+                                     invalid_from_policy => reject,
                                      access => all,
                                      connection_type => c2s};
 default_config([listen, c2s, tls]) ->

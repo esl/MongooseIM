@@ -473,19 +473,21 @@ listen_duplicate(_Config) ->
                              <<"component">> => [#{<<"port">> => 5222, <<"password">> => <<"secret">>}]}}).
 
 listen_c2s(_Config) ->
-    T = fun(Opts) -> listen_raw(c2s, maps:merge(#{<<"port">> => 5222}, Opts)) end,
+    T = fun(Opts) -> listen_raw(c2s, maps:merge(#{~"port" => 5222}, Opts)) end,
     P = [listen, 1],
     ?cfg(P, config([listen, c2s], #{port => 5222}), T(#{})),
     test_listen(P, T),
     test_listen_xmpp(P, T),
-    ?cfg(P ++ [access], rule1, T(#{<<"access">> => <<"rule1">>})),
-    ?cfg(P ++ [backwards_compatible_session], true, T(#{<<"backwards_compatible_session">> => true})),
+    ?cfg(P ++ [access], rule1, T(#{~"access" => ~"rule1"})),
+    ?cfg(P ++ [backwards_compatible_session], true, T(#{~"backwards_compatible_session" => true})),
     ?cfg(P ++ [allowed_auth_methods], [rdbms, http],
-         T(#{<<"allowed_auth_methods">> => [<<"rdbms">>, <<"http">>]})),
-    ?err(T(#{<<"access">> => <<>>})),
-    ?err(T(#{<<"backwards_compatible_session">> => 0})),
-    ?err(T(#{<<"allowed_auth_methods">> => [<<"bad_method">>]})),
-    ?err(T(#{<<"allowed_auth_methods">> => [<<"rdbms">>, <<"rdbms">>]})).
+         T(#{~"allowed_auth_methods" => [~"rdbms", ~"http"]})),
+    ?cfg(P ++ [invalid_from_policy], strip, T(#{~"invalid_from_policy" => ~"strip"})),
+    ?err(T(#{~"access" => <<>>})),
+    ?err(T(#{~"backwards_compatible_session" => 0})),
+    ?err(T(#{~"allowed_auth_methods" => [~"bad_method"]})),
+    ?err(T(#{~"allowed_auth_methods" => [~"rdbms", ~"rdbms"]})),
+    ?err(T(#{~"invalid_from_policy" => ~"invalid"})).
 
 listen_c2s_just_tls(_Config) ->
     T = fun(Opts) -> listen_raw(c2s, #{<<"port">> => 5222,
@@ -583,16 +585,24 @@ listen_http_handlers_invalid(_Config) ->
                                    <<"path">> => <<"/cutlery">>}]})).
 
 listen_http_handlers_bosh(_Config) ->
-    test_listen_http_handler(mongoose_bosh_handler).
+    {P, T} = test_listen_http_handler(mongoose_bosh_handler),
+    ?cfg(P ++ [invalid_from_policy], strip, T(#{~"invalid_from_policy" => ~"strip"})),
+    ?err(T(#{~"invalid_from_policy" => ~"invalid"})).
 
 listen_http_handlers_websocket(_Config) ->
     {P, T} = test_listen_http_handler(mongoose_websocket_handler),
-    ?cfg(P ++ [timeout], 30000, T(#{<<"timeout">> => 30000})),
-    ?cfg(P ++ [ping_rate], 20, T(#{<<"ping_rate">> => 20})),
-    ?cfg(P ++ [max_stanza_size], 10000, T(#{<<"max_stanza_size">> => 10000})),
-    ?err(T(#{<<"timeout">> => -1})),
-    ?err(T(#{<<"ping_rate">> => 0})),
-    ?err(T(#{<<"max_stanza_size">> => 0})).
+    ?cfg(P ++ [timeout], 30000, T(#{~"timeout" => 30000})),
+    ?cfg(P ++ [ping_rate], 20, T(#{~"ping_rate" => 20})),
+    ?cfg(P ++ [max_stanza_size], 10000, T(#{~"max_stanza_size" => 10000})),
+    ?cfg(P ++ [state_timeout], 10000, T(#{~"state_timeout" => 10000})),
+    ?cfg(P ++ [backwards_compatible_session], false, T(#{~"backwards_compatible_session" => false})),
+    ?cfg(P ++ [invalid_from_policy], strip, T(#{~"invalid_from_policy" => ~"strip"})),
+    ?err(T(#{~"timeout" => -1})),
+    ?err(T(#{~"ping_rate" => 0})),
+    ?err(T(#{~"max_stanza_size" => 0})),
+    ?err(T(#{~"state_timeout" => -1})),
+    ?err(T(#{~"backwards_compatible_session" => 0})),
+    ?err(T(#{~"invalid_from_policy" => ~"invalid"})).
 
 listen_http_handlers_graphql(_Config) ->
     T = fun graphql_handler_raw/1,

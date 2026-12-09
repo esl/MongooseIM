@@ -14,12 +14,13 @@
          terminate/3]).
 
 %% mongoose_http_listener callbacks
--export([instrumentation/0]).
+-export([config_spec/0, instrumentation/0]).
 
 -ignore_xref([store_session/2, instrumentation/0]).
 
 -include("mongoose.hrl").
 -include("jlib.hrl").
+-include("mongoose_config_spec.hrl").
 -include_lib("exml/include/exml_stream.hrl").
 
 -define(DEFAULT_MAX_AGE, 1728000).  %% 20 days in seconds
@@ -42,6 +43,12 @@
               | {bosh_reply, exml:element()}
               | {close, _}
               | {wrong_method, _}.
+
+-spec config_spec() -> mongoose_config_spec:config_section().
+config_spec() ->
+    #section{items = #{~"invalid_from_policy" => #option{type = atom,
+                                                         validate = {enum, [reject, strip]}}},
+             defaults = #{~"invalid_from_policy" => reject}}.
 
 %% mongoose_http_handler instrumentation
 -spec instrumentation() -> [mongoose_instrument:spec()].

@@ -40,6 +40,21 @@ This option allows to enable only some backends.
 It is useful, if you want to have several listeners for different type of users (for example, some users use PKI while other users use LDAP auth).
 Same syntax as for [`auth.methods`](../configuration/auth.md#authmethods) option.
 
+### `listen.c2s.invalid_from_policy`
+
+* **Syntax:** string, one of `"reject"`, `"strip"`
+* **Default:** `"reject"`
+* **Example:** `invalid_from_policy = "strip"`
+
+Controls how stanzas with an invalid `from` attribute are handled after session establishment.
+An invalid value is either a malformed JID or a JID that does not match the authenticated session:
+a bare JID must match the user's bare JID, and a full JID must match the session's full JID.
+
+* `reject` - sends an `invalid-from` stream error and closes the connection.
+* `strip` - removes the invalid `from` attribute and processes the stanza as if the client had omitted it.
+
+This option does not affect validation of the `from` attribute in the stream header.
+
 ## TLS options for C2S
 
 To enable TLS, a TOML subsection called `tls` has to be present in the listener options.

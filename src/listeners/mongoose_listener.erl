@@ -50,6 +50,7 @@
                      %% C2S
                      allowed_auth_methods => [atom()],
                      backwards_compatible_session => boolean(),
+                     invalid_from_policy => reject | strip,
                      state_timeout => non_neg_integer(),
                      %% Components
                      password => binary(),
