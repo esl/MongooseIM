@@ -19,7 +19,6 @@
 
 -include_lib("escalus/include/escalus.hrl").
 -include_lib("common_test/include/ct.hrl").
--include_lib("eunit/include/eunit.hrl").
 
 -import(distributed_helper, [mim/0,
                              require_rpc_nodes/1,
@@ -30,7 +29,6 @@
 %% Suite configuration
 %%--------------------------------------------------------------------
 
--define(REGISTRATION_TIMEOUT, 2).  %% seconds
 -define(MAX_STANZA_SIZE, 200).
 
 all() ->
@@ -62,32 +60,18 @@ suite() ->
 
 init_per_suite(Config) ->
     instrument_helper:start(instrumentation_events()),
-    Config1 = escalus:init_per_suite(Config),
-    setup_listeners(Config1).
+    escalus:init_per_suite(Config).
 
 end_per_suite(Config) ->
     instrument_helper:stop(),
-    restore_listeners(Config),
     escalus_fresh:clean(),
     escalus:end_per_suite(Config).
 
-init_per_group(strip_invalid_from, Config) ->
-    Listeners = mongoose_helper:get_listeners(mim(), #{module => ejabberd_cowboy}),
-    [mongoose_helper:restart_listener(mim(), update_listener(L, #{invalid_from_policy => strip}))
-     || L <- Listeners],
-    [{original_listeners, Listeners}, {user, geralt} | Config];
 init_per_group(GroupName, Config) ->
-    case GroupName of
-        wss_chat ->
-            [{user, geralt_s} | Config];
-        _ ->
-            [{user, geralt} | Config]
-    end.
+    setup_listeners(GroupName, [{user, ws_user(GroupName)} | Config]).
 
-end_per_group(strip_invalid_from, Config) ->
-    restore_listeners(Config);
-end_per_group(_GroupName, _Config) ->
-    ok.
+end_per_group(_GroupName, Config) ->
+    restore_listeners(Config).
 
 init_per_testcase(CaseName, Config) ->
     escalus:init_per_testcase(CaseName, Config).
@@ -95,24 +79,28 @@ init_per_testcase(CaseName, Config) ->
 end_per_testcase(CaseName, Config) ->
     escalus:end_per_testcase(CaseName, Config).
 
-setup_listeners(Config) ->
+setup_listeners(GroupName, Config) ->
     Listeners = mongoose_helper:get_listeners(mim(), #{module => ejabberd_cowboy}),
-    [mongoose_helper:restart_listener(mim(), update_listener(L, #{max_stanza_size => ?MAX_STANZA_SIZE}))
-     || L <- Listeners],
+    [mongoose_helper:restart_listener(mim(), update_listener(L, GroupName)) || L <- Listeners],
     [{original_listeners, Listeners} | Config].
 
-update_listener(Listener = #{handlers := Handlers}, ExtraOpts) ->
-    Listener#{handlers := [update_handler(H, ExtraOpts) || H <- Handlers]}.
+update_listener(Listener = #{handlers := Handlers}, GroupName) ->
+    Listener#{handlers := [update_handler(Handler, GroupName) || Handler <- Handlers]}.
 
-update_handler(Handler = #{module := mongoose_websocket_handler}, ExtraOpts) ->
-    maps:merge(Handler, ExtraOpts);
-update_handler(Handler, _ExtraOpts) ->
+update_handler(Handler = #{module := mongoose_websocket_handler}, strip_invalid_from) ->
+    Handler#{invalid_from_policy => strip};
+update_handler(Handler = #{module := mongoose_websocket_handler}, _GroupName) ->
+    Handler#{max_stanza_size => ?MAX_STANZA_SIZE};
+update_handler(Handler, _GroupName) ->
     Handler.
 
 restore_listeners(Config) ->
     Listeners = ?config(original_listeners, Config),
     [mongoose_helper:restart_listener(mim(), Listener) || Listener <- Listeners],
     ok.
+
+ws_user(wss_chat) -> geralt_s;
+ws_user(_GroupName) -> geralt.
 
 %%--------------------------------------------------------------------
 %% Message tests
