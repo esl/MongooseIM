@@ -857,8 +857,6 @@ default_mod_config(mod_extdisco) ->
     #{iqdisc => no_queue, service => []};
 default_mod_config(mod_external_filter) ->
     #{};
-default_mod_config(mod_filter) ->
-    #{rules => []};
 default_mod_config(mod_global_distrib) ->
     #{message_ttl => 4,
       hosts_refresh_interval => 3000,
@@ -1289,6 +1287,8 @@ default_config([services, service_domain_db]) ->
     #{event_cleaning_interval => 1800,
       event_max_age => 7200,
       db_pool => global};
+default_config([services, service_filter]) ->
+    #{rules => []};
 default_config([services, service_mongoose_system_metrics]) ->
     #{initial_report => timer:minutes(5),
       periodic_report => timer:hours(3)};

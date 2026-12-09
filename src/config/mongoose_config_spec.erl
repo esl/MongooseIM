@@ -713,6 +713,7 @@ services() ->
 
 configurable_services() ->
     [service_bosh,
+     service_filter,
      service_traffic,
      service_domain_db,
      service_mongoose_system_metrics].
@@ -743,7 +744,6 @@ configurable_modules() ->
      mod_event_pusher,
      mod_extdisco,
      mod_external_filter,
-     mod_filter,
      mod_fast_auth_token,
      mod_global_distrib,
      mod_http_upload,

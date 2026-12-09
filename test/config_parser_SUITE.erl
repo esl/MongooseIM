@@ -183,7 +183,6 @@ groups() ->
                             mod_csi,
                             mod_disco,
                             mod_external_filter,
-                            mod_filter,
                             mod_inbox,
                             mod_global_distrib,
                             mod_global_distrib_connections,
@@ -240,6 +239,7 @@ groups() ->
                             incorrect_module]},
      {services, [parallel], [service_bosh,
                              service_domain_db,
+                             service_filter,
                              service_mongoose_system_metrics]},
      {instrumentation, [parallel], [instrumentation,
                                     instrumentation_exometer,
@@ -1710,15 +1710,6 @@ mod_external_filter(_Config) ->
     ?errh(T(#{<<"pool_tag">> => 123})),
     ?errh(T(#{})).
 
-mod_filter(_Config) ->
-    check_module_defaults(mod_filter),
-    P = [modules, mod_filter, rules],
-    T = fun(Rules) -> #{~"modules" => #{~"mod_filter" => #{~"rules" => Rules}}} end,
-    ?cfgh(P, [], T([])),
-    ?cfgh(P, [#{action => allow}], T([#{~"action" => ~"allow"}])),
-    ?errh(T(#{})),
-    ?errh(T([#{~"action" => ~"drop"}])).
-
 mod_inbox(_Config) ->
     check_module_defaults(mod_inbox),
     check_iqdisc(mod_inbox),
@@ -3109,6 +3100,15 @@ service_domain_db(_Config) ->
     ?err(T(#{<<"event_cleaning_interval">> => 0})),
     ?err(T(#{<<"event_max_age">> => 0})),
     ?err(T(#{<<"db_pool">> => 10})).
+
+service_filter(_Config) ->
+    P = [services, service_filter],
+    T = fun(Opts) -> #{~"services" => #{~"service_filter" => Opts}} end,
+    ?cfg(P, default_config(P), T(#{})),
+    ?cfg(P ++ [rules], [], T(#{~"rules" => []})),
+    ?cfg(P ++ [rules], [#{action => allow}], T(#{~"rules" => [#{~"action" => ~"allow"}]})),
+    ?err(T(#{~"rules" => #{}})),
+    ?err(T(#{~"rules" => [#{~"action" => ~"drop"}]})).
 
 service_mongoose_system_metrics(_Config) ->
     P = [services, service_mongoose_system_metrics],
