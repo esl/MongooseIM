@@ -1,3 +1,33 @@
+# [MongooseIM 6.12.0](https://github.com/esl/MongooseIM/releases/tag/6.12.0) - 2026-12-09
+
+## Highlights
+- Added GraphQL APIs for PEP node and item management and MUC Light user affiliations.
+- Added TLS options for intermediate CA trust and client-initiated renegotiation.
+- Added support for legacy clients that send invalid stanza `from` values.
+
+## Added
+- GraphQL API for managing PEP nodes and items (#4832)
+- MUC Light `setUserAffiliation` GraphQL mutation and synchronous `kickUser` handling (#4840)
+- Enum fields in the MUC Light configuration schema (#4842)
+- `partial_chain` TLS option for trusting intermediate CA certificates (#4839)
+- `client_renegotiation` TLS listener option (#4841)
+- `invalid_from_policy` option to strip invalid stanza `from` values (#4847)
+
+## Fixed
+- Carbon-copy handling of private MUC messages (#4845)
+
+## Removed
+- Legacy string escaping unsupported in PostgreSQL 19 (#4834)
+
+## Commits, merged PRs and closed issues
+- [List of merged PRs](https://github.com/esl/MongooseIM/pulls?q=is%3Apr+is%3Amerged+base%3Amaster+milestone%3A6.12.0)
+
+- [List of closed issues](https://github.com/esl/MongooseIM/issues?q=is%3Aissue+is%3Aclosed+closed%3A2026-11-19..2026-12-09)
+
+- [Repository history for this release](https://github.com/esl/MongooseIM/graphs/contributors?from=2026-11-19&to=2026-12-09&type=c)
+
+- [List of merged PRs based on merge date](https://github.com/esl/MongooseIM/pulls?q=is%3Apr+is%3Amerged+base%3Amaster+milestone%3A6.12.0+sort%3Aupdated-desc)
+
 # [MongooseIM 6.11.0](https://github.com/esl/MongooseIM/releases/tag/6.11.0) - 2026-11-19
 
 ## Highlights
