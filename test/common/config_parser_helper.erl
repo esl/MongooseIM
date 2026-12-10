@@ -857,6 +857,8 @@ default_mod_config(mod_extdisco) ->
     #{iqdisc => no_queue, service => []};
 default_mod_config(mod_external_filter) ->
     #{};
+default_mod_config(mod_filter) ->
+    #{rules => []};
 default_mod_config(mod_global_distrib) ->
     #{message_ttl => 4,
       hosts_refresh_interval => 3000,
