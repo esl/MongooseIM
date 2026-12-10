@@ -1287,8 +1287,6 @@ default_config([services, service_domain_db]) ->
     #{event_cleaning_interval => 1800,
       event_max_age => 7200,
       db_pool => global};
-default_config([services, service_filter]) ->
-    #{rules => []};
 default_config([services, service_mongoose_system_metrics]) ->
     #{initial_report => timer:minutes(5),
       periodic_report => timer:hours(3)};
