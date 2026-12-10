@@ -16,15 +16,20 @@
 -export([process_regexp/1]).
 
 -type action() :: allow | deny.
--type jid_conditions() :: #{is_local_component => boolean(),
+-type jid_conditions() :: #{is_component => boolean(),
                             host_type => mongooseim:host_type(),
-                            user_regexp => re:mp(),
-                            server_regexp => re:mp(),
-                            resource_regexp => re:mp()}.
+                            user => binary(),
+                            server => binary(),
+                            resource => binary(),
+                            user_regexp => regexp(),
+                            server_regexp => regexp(),
+                            resource_regexp => regexp()}.
 -type rule() :: #{action := action(),
+                  origin => mongoose_acc:origin(),
                   sender => jid_conditions(),
                   recipient => jid_conditions()}.
 -type bindings() :: #{binary() => binary()}.
+-type regexp() :: {re:mp(), [binary()]}.
 
 %% mongoose_service callbacks
 
@@ -50,10 +55,10 @@ hooks() ->
       FPacketAcc :: mongoose_hooks:filter_packet_acc() | drop.
 filter_packet(FPacketAcc, _, _) ->
     maybe
-        {From, To, Acc, _Packet} ?= FPacketAcc,
+        {_From, _To, Acc, _Packet} ?= FPacketAcc,
         false ?= mongoose_acc:get(?MODULE, ignore, false, Acc),
         Rules = mongoose_config:get_opt([services, ?MODULE, rules]),
-        deny ?= match_rules(Rules, From, To),
+        deny ?= match_rules(Rules, Acc),
         maybe_respond_with_error(FPacketAcc),
         {stop, drop}
     else
@@ -74,39 +79,43 @@ maybe_respond_with_error({From, To, Acc, _Packet}) ->
 
 %% Internal functions
 
--spec match_rules([rule()], jid:jid(), jid:jid()) -> action().
-match_rules([#{action := Action} = Rule | Rules], From, To) ->
-    case match_conditions(conditions(Rule), From, To, #{}) of
+-spec match_rules([rule()], mongoose_acc:t()) -> action().
+match_rules([#{action := Action} = Rule | Rules], Acc) ->
+    case match_conditions(conditions(Rule), Acc, #{}) of
         true ->
-            ?LOG_WARNING("Matched rule ~p, from: ~p, to: ~p", [Rule, From, To]),
+            ?LOG_WARNING("Matched rule ~p for acc ~p", [Rule, Acc]),
             Action;
         false ->
-            match_rules(Rules, From, To)
+            match_rules(Rules, Acc)
     end;
-match_rules([], _From, _To) ->
+match_rules([], _Acc) ->
     allow.
 
 conditions(Rule) ->
     [{Entity, Key, Value} || Entity := Conditions <- maps:with([sender, recipient], Rule),
                              Key := Value <- Conditions].
 
-match_conditions([], _From, _To, _Bindings) ->
+match_conditions([], _Acc, _Bindings) ->
     true;
-match_conditions([{sender, Key, Value} | Rest], From, To, Bindings) ->
-    case match_condition(Key, Value, From, Bindings) of
-        no_match -> false;
-        {match, NewBindings} -> match_conditions(Rest, From, To, NewBindings)
-    end;
-match_conditions([{recipient, Key, Value} | Rest], From, To, Bindings) ->
-    case match_condition(Key, Value, To, Bindings) of
-        no_match -> false;
-        {match, NewBindings} -> match_conditions(Rest, From, To, NewBindings)
+match_conditions([{Entity, Key, Value} | Rest], Acc, Bindings) ->
+    case match_condition(Key, Value, get_jid(Entity, Acc), Bindings) of
+        nomatch -> false;
+        {match, NewBindings} -> match_conditions(Rest, Acc, NewBindings)
     end.
 
-match_condition(is_local_component, IsLocal, #jid{lserver = LServer}, _Bindings) ->
-    is_local_component(LServer) =:= IsLocal;
-match_condition(host_type, HostType, #jid{lserver = LServer}, _Bindings) ->
-    mongoose_domain_api:get_host_type(LServer) =:= {ok, HostType};
+get_jid(sender, Acc) -> mongoose_acc:from_jid(Acc);
+get_jid(recipient, Acc) -> mongoose_acc:to_jid(Acc).
+
+match_condition(is_component, IsLocal, #jid{lserver = LServer}, Bindings) ->
+    match(IsLocal, is_component(LServer), Bindings);
+match_condition(host_type, HostType, #jid{lserver = LServer}, Bindings) ->
+    match({ok, HostType}, mongoose_domain_api:get_host_type(LServer), Bindings);
+match_condition(user, User, #jid{luser = LUser}, Bindings) ->
+    match(User, LUser, Bindings);
+match_condition(server, Server, #jid{lserver = LServer}, Bindings) ->
+    match(Server, LServer, Bindings);
+match_condition(resource, Resource, #jid{lresource = LResource}, Bindings) ->
+    match(Resource, LResource, Bindings);
 match_condition(user_regexp, Regexp, #jid{luser = LUser}, Bindings) ->
     match_regexp(Regexp, LUser, Bindings);
 match_condition(server_regexp, Regexp, #jid{lserver = LServer}, Bindings) ->
@@ -114,20 +123,29 @@ match_condition(server_regexp, Regexp, #jid{lserver = LServer}, Bindings) ->
 match_condition(resource_regexp, Regexp, #jid{lresource = LResource}, Bindings) ->
     match_regexp(Regexp, LResource, Bindings).
 
--spec match_regexp(re:mp(), binary(), bindings()) -> {match, bindings()} | no_match.
-match_regexp(Regexp, Value, Bindings) ->
-    {namelist, CaptureKeys} = re:inspect(Regexp, namelist),
+match(Expected, Expected, Bindings) ->
+    {match, Bindings};
+match(_Expected, _Actual, _Bindings) ->
+    nomatch.
+
+-spec match_regexp(regexp(), binary(), bindings()) -> {match, bindings()} | nomatch.
+match_regexp({Regexp, []}, Value, Bindings) ->
+    case re:run(Value, Regexp, [{capture, none}]) of
+        match -> {match, Bindings};
+        nomatch -> nomatch
+    end;
+match_regexp({Regexp, CaptureKeys}, Value, Bindings) ->
     maybe
         {match, CaptureValues} ?= re:run(Value, Regexp, [{capture, all_names, binary}]),
         Captures = maps:from_list(lists:zip(CaptureKeys, CaptureValues)),
-        Bindings ?= maps:with(maps:keys(Bindings), Captures),
-        {match, maps:merge(Bindings, Captures)}
+        {Merged, Merged} ?= {maps:merge(Captures, Bindings), maps:merge(Bindings, Captures)},
+        {match, Merged}
     else
-        _ -> no_match
+        _ -> nomatch
     end.
 
--spec is_local_component(jid:lserver()) -> boolean().
-is_local_component(LServer) ->
+-spec is_component(jid:lserver()) -> boolean().
+is_component(LServer) ->
     case mongoose_domain_api:get_subdomain_info(LServer) of
         {ok, #{packet_handler := Handler}} ->
             mongoose_packet_handler:module(Handler) =:= mongoose_component;
@@ -139,14 +157,20 @@ is_local_component(LServer) ->
 rule_config_spec() ->
     #section{items = #{~"sender" => jid_config_spec(),
                        ~"recipient" => jid_config_spec(),
+                       ~"origin" => #option{type = atom,
+                                            validate = {enum, [xmpp_c2s, xmpp_s2s, xmpp_component,
+                                                               server, admin_api, client_api]}},
                        ~"action" => #option{type = atom,
                                             validate = {enum, [allow, deny]}}},
              required = [~"action"]}.
 
 -spec jid_config_spec() -> mongoose_config_spec:config_section().
 jid_config_spec() ->
-    #section{items = #{~"is_local_component" => #option{type = boolean},
+    #section{items = #{~"is_component" => #option{type = boolean},
                        ~"host_type" => #option{type = binary, validate = non_empty},
+                       ~"user" => #option{type = binary},
+                       ~"server" => #option{type = binary},
+                       ~"resource" => #option{type = binary},
                        ~"user_regexp" => regexp_option(),
                        ~"server_regexp" => regexp_option(),
                        ~"resource_regexp" => regexp_option()}}.
@@ -154,11 +178,12 @@ jid_config_spec() ->
 regexp_option() ->
     #option{type = binary, process = fun ?MODULE:process_regexp/1}.
 
--spec process_regexp(binary()) -> re:mp().
+-spec process_regexp(binary()) -> regexp().
 process_regexp(Regexp) ->
     case re:compile(Regexp, [unicode]) of
         {ok, Compiled} ->
-            Compiled;
+            {namelist, CaptureKeys} = re:inspect(Compiled, namelist),
+            {Compiled, CaptureKeys};
         {error, {Reason, Offset}} ->
             error(#{what => invalid_regexp, text => ~"Invalid regular expression",
                     regexp => Regexp, regexp_reason => Reason, regexp_offset => Offset})

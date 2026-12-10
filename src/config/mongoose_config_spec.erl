@@ -745,6 +745,7 @@ configurable_modules() ->
      mod_extdisco,
      mod_external_filter,
      mod_fast_auth_token,
+     mod_filter,
      mod_global_distrib,
      mod_http_upload,
      mod_inbox,
