@@ -765,6 +765,7 @@ configurable_modules() ->
      mod_push_service_mongoosepush,
      mod_register,
      mod_roster,
+     mod_scheduled_messages,
      mod_shared_roster_ldap,
      mod_smart_markers,
      mod_sic,

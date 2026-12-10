@@ -134,4 +134,7 @@
 %% Erlang Solutions custom extension - smart_markers feature
 -define(NS_ESL_SMART_MARKERS,      <<"esl:xmpp:smart-markers:0">>).
 
+%% Erlang Solutions custom extension - scheduled messages feature
+-define(NS_ESL_SCHEDULED_MESSAGES, <<"erlang-solutions.com:xmpp:scheduled-messages:0">>).
+
 -endif.

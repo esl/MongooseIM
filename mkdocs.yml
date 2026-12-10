@@ -161,6 +161,7 @@ nav:
       - 'mod_register': 'modules/mod_register.md'
       - 'mod_roster': 'modules/mod_roster.md'
       - 'mod_sasl2': 'modules/mod_sasl2.md'
+      - 'mod_scheduled_messages': 'modules/mod_scheduled_messages.md'
       - 'mod_shared_roster_ldap': 'modules/mod_shared_roster_ldap.md'
       - 'mod_sic': 'modules/mod_sic.md'
       - 'mod_smart_markers': 'modules/mod_smart_markers.md'
