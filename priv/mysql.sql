@@ -686,5 +686,6 @@ CREATE TABLE invites (
     PRIMARY KEY (token(191))
 ) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
-CREATE INDEX i_invite_token_username USING BTREE ON invites(username(191), server_host(191));
-CREATE INDEX i_invite_token_invitee USING BTREE ON invites(invitee(191));
+CREATE INDEX i_invites_host_username USING BTREE ON invites(host, username(191));
+CREATE INDEX i_invites_host_invitee  USING BTREE ON invites(host, invitee);
+CREATE INDEX i_invites_host_account_name USING BTREE ON invites(host, account_name(191));

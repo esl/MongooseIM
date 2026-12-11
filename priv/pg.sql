@@ -630,5 +630,7 @@ CREATE TABLE invites (
     account_name text NOT NULL,
     PRIMARY KEY (token)
 );
-CREATE INDEX i_invite_token_username_server_host ON invites USING btree (username, server_host);
-CREATE INDEX i_invite_token_invitee ON invites USING btree (invitee);
+
+CREATE INDEX i_invites_host_username ON invites USING btree (host, username);
+CREATE INDEX i_invites_host_invitee  ON invites USING btree (host, invitee);
+CREATE INDEX i_invites_host_account_name ON invites USING btree (host, account_name);
