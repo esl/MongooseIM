@@ -68,10 +68,12 @@
          transaction/2]).
 
 %% exported for testing
--export([create_reset_token/3,
+-export([create_account_invite/4,
+         create_reset_token/3,
          create_roster_invite/2,
          get_max_invites/2,
-         set_invitee/4
+         set_invitee/4,
+         token_uri/2
         ]).
 
 -ifdef(TEST).
@@ -80,10 +82,12 @@
          get_invites_tree_as_root_t/3]).
 -endif.
 
--ignore_xref([create_reset_token/3,
+-ignore_xref([create_account_invite/4,
+              create_reset_token/3,
               create_roster_invite/2,
               get_max_invites/2,
-              set_invitee/4
+              set_invitee/4,
+              token_uri/2
              ]).
 -include("mongoose.hrl").
 -include("mongoose_config_spec.hrl").
