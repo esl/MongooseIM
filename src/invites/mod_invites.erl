@@ -277,23 +277,20 @@ adhoc_commands(empty,
     Invite = create_roster_invite(HostType, {LUser, LServer}),
     Form = mongoose_data_forms:form(
               #{type => <<"result">>,
-                title => trans(Lang, <<"New Invite Token Created">>),
+                title => <<"New Invite Token Created">>,
                 fields =>
                     maybe_add_landing_url(HostType,
                                           LServer,
                                           Invite,
-                                          Lang,
                                           [#{var => <<"FORM_TYPE">>,
                                              type => <<"hidden">>,
                                              values => [?NS_INVITE_INVITATION]},
                                            #{var => <<"uri">>,
-                                             label => trans(Lang, <<"Invite URI">>),
+                                             label => <<"Invite URI">>,
                                              type => <<"text-single">>,
                                              values => [token_uri(HostType, Invite)]},
                                            #{var => <<"expire">>,
-                                             label =>
-                                                 trans(Lang,
-                                                       <<"Invite token valid until">>),
+                                             label => <<"Invite token valid until">>,
                                              type => <<"text-single">>,
                                              values =>
                                                  [encode_datetime(Invite#invite_token.expires)]}
@@ -319,13 +316,13 @@ adhoc_commands(empty,
                   Form =
                       mongoose_data_forms:form(
                         #{type => <<"form">>,
-                          title => trans(Lang, <<"Account Creation Invite">>),
+                          title => <<"Account Creation Invite">>,
                           fields =>
                               [#{var => <<"username">>,
-                                 label => trans(Lang, <<"Username">>),
+                                 label => <<"Username">>,
                                  type => <<"text-single">>},
                                #{var => <<"roster-subscription">>,
-                            label => trans(Lang, <<"Roster Subscription">>),
+                            label => <<"Roster Subscription">>,
                             type => <<"boolean">>}
                          ]}),
                   Response = adhoc:produce_response(
@@ -338,7 +335,7 @@ adhoc_commands(empty,
                                                session_id = maybe_gen_sid(SID)}),
                   {ok, Response}
           end,
-          fun(Reason) -> {ok, {error, to_stanza_error(Lang, Reason)}} end);
+          fun(Reason) -> {ok, {error, to_stanza_error(Reason)}} end);
 adhoc_commands(empty,
                #{adhoc_request := #adhoc_request{node = ?NS_INVITE_CREATE_ACCOUNT = Node,
                                                  session_id = SID,
@@ -352,30 +349,29 @@ adhoc_commands(empty,
             check(fun create_account_allowed/2,
                   [HostType, From],
                   fun() ->
-                          AccountName = hd(maps:get(<<"username">>, KVs, [<<>>])),
-                          case
+                          AccountName = form_value(<<"username">>, KVs, <<>>),
+                          try
                               create_account_invite(HostType,
                                                     {LUser, LServer},
                                                     AccountName,
-                                                    to_boolean(hd(maps:get(<<"roster-subscription">>, KVs, false))))
+                                                    to_boolean(form_value(<<"roster-subscription">>, KVs, <<"false">>)))
                           of
                               {error, Reason} ->
-                                  {ok, {error, to_stanza_error(Lang, Reason)}};
+                                  {ok, {error, to_stanza_error(Reason)}};
                               Invite ->
                                   ResultFields =
                                       maybe_add_landing_url(HostType,
                                                             LServer,
                                                             Invite,
-                                                            Lang,
                                                             [#{var => <<"FORM_TYPE">>,
                                                                type => <<"hidden">>,
                                                                values => [?NS_INVITE_INVITATION]},
                                                              #{var => <<"uri">>,
-                                                               label => trans(Lang, <<"Invite URI">>),
+                                                               label => <<"Invite URI">>,
                                                                type => <<"text-single">>,
                                                                values => [token_uri(HostType, Invite)]},
                                                              #{var => <<"expire">>,
-                                                               label => trans(Lang, <<"Invite token valid until">>),
+                                                               label => <<"Invite token valid until">>,
                                                                type => <<"text-single">>,
                                                                values =>
                                                                    [encode_datetime(Invite#invite_token.expires)]}]),
@@ -388,9 +384,12 @@ adhoc_commands(empty,
                                                                session_id = SID,
                                                                elements = [ResultXData]}),
                                   {ok, Response}
+                          catch
+                              _:_ ->
+                                  {ok, {error, mongoose_xmpp_errors:bad_request()}}
                           end
                   end,
-                  fun(Reason) -> {ok, {error, to_stanza_error(Lang, Reason)}} end);
+                  fun(Reason) -> {ok, {error, to_stanza_error(Reason)}} end);
         _ ->
             {ok, {error, mongoose_xmpp_errors:bad_request()}}
     end;
@@ -892,11 +891,6 @@ transaction(HostType, F) ->
             Error
     end.
 
--spec trans(binary(), binary()) -> binary().
-trans(_Lang, Msg) ->
-    %translate:translate(Lang, Msg).
-    Msg.
-
 -spec encode_datetime(calendar:datetime()) -> binary().
 encode_datetime({{Year, Month, Day}, {Hour, Minute, Second}}) ->
     list_to_binary(io_lib:format("~4..0B-~2..0B-~2..0BT~2..0B:~2..0B:~2..0BZ",
@@ -907,14 +901,14 @@ set_token_expires(#invite_token{created_at = CreatedAt} = Invite, ExpireSecs) ->
                             calendar:gregorian_seconds_to_datetime(calendar:datetime_to_gregorian_seconds(CreatedAt)
                                                                    + ExpireSecs)}.
 
-maybe_add_landing_url(HostType, Host, Invite, Lang, Fields) ->
+maybe_add_landing_url(HostType, Host, Invite, Fields) ->
     case landing_page(HostType, Host, Invite) of
         <<>> ->
             Fields;
         LandingPage ->
             [#{var => <<"landing-url">>,
                values => [LandingPage],
-               label => trans(Lang, <<"Invite Landing Page URL">>),
+               label => <<"Invite Landing Page URL">>,
                type => <<"text-single">>}
             | Fields]
     end.
@@ -941,34 +935,42 @@ create_account_allowed(HostType, User) ->
             end
     end.
 
-to_boolean(<<>>) ->
-    false;
-to_boolean(Boolean) when is_boolean(Boolean) ->
-    Boolean;
+form_value(Key, KVs, Default) ->
+    case maps:get(Key, KVs, []) of
+        [V | _] -> V;
+        [] -> Default
+    end.
+
 to_boolean(True) when True == <<"1">>; True == <<"true">> ->
     true;
 to_boolean(False) when False == <<"0">>; False == <<"false">> ->
     false.
 
-to_stanza_error(Lang, not_allowed) ->
-    Text = trans(Lang, <<"Access forbidden">>),
-    mongoose_xmpp_errors:forbidden(Text);
-to_stanza_error(Lang, Reason) ->
-    Text = trans(Lang, reason_to_text(Reason)),
-    mongoose_xmpp_errors:bad_request(Text).
+to_stanza_error(not_allowed) ->
+    mongoose_xmpp_errors:forbidden(<<"Access forbidden">>);
+to_stanza_error(speedy_goat) ->
+    mongoose_xmpp_errors:resource_constraint(reason_to_text(speedy_goat));
+to_stanza_error(Reason) ->
+    mongoose_xmpp_errors:bad_request(reason_to_text(Reason)).
 
 reason_to_text(account_name_invalid) ->
-    ?BIN("Username invalid");
+    <<"Username invalid">>;
 reason_to_text(host_unknown) ->
-    ?BIN("Host unknown");
+    <<"Host unknown">>;
 reason_to_text(hostname_invalid) ->
-    ?BIN("Hostname invalid");
+    <<"Hostname invalid">>;
 reason_to_text(num_invites_exceeded) ->
-    ?BIN("Maximum number of invites reached");
+    <<"Maximum number of invites reached">>;
 reason_to_text(reserved) ->
-    ?BIN("Username is reserved");
+    <<"Username is reserved">>;
 reason_to_text(user_exists) ->
-    ?BIN("User already exists").
+    <<"User already exists">>;
+reason_to_text(speedy_goat) ->
+    <<"Too many invites created in a short time, please try again later">>;
+reason_to_text(conflict) ->
+    <<"Invite token was already used">>;
+reason_to_text(_) ->
+    <<"Invite could not be created">>.
 
 maybe_gen_sid(<<>>) ->
     p1_rand:get_alphanum_string(?DEFAULT_TOKEN_LENGTH);
