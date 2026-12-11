@@ -67,7 +67,7 @@ prepare_queries(_HostType) ->
     prepare(invites_delete_invite_by_token, invites, [host, token],
            <<"DELETE FROM invites WHERE host = ? AND token = ?">>),
     prepare(invites_expire_invite_by_token, invites, [host, token],
-           <<"UPDATE invites SET expires = '1970-01-01 00:00:01' WHERE host = ? AND token = ? AND type != 'R'">>),
+           <<"UPDATE invites SET expires = '1970-01-01 00:00:01' WHERE host = ? AND token = ?">>),
     prepare(invites_expire_tokens, invites, [host, username, expires],
            <<"UPDATE invites SET expires = '1970-01-01 00:00:01' WHERE host = ? AND username = ?"
              " AND expires > ? AND type != 'R'">>),
