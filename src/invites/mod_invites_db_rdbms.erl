@@ -59,8 +59,8 @@ stop(_HostType) ->
 
 prepare_queries(_HostType) ->
     prepare(invites_cleanup_expired, invites,
-            [host],
-            <<"DELETE FROM invites WHERE host = ? AND expires < NOW()">>),
+            [host, expires],
+            <<"DELETE FROM invites WHERE host = ? AND expires < ?">>),
     prepare(invites_create_invite, invites, [token, username, host, type, created_at, expires, account_name],
             <<"INSERT INTO invites (token, username, host, type, created_at, expires, account_name)"
               " VALUES (?, ?, ?, ?, ?, ?, ?)">>),
@@ -68,9 +68,9 @@ prepare_queries(_HostType) ->
            <<"DELETE FROM invites WHERE host = ? AND token = ?">>),
     prepare(invites_expire_invite_by_token, invites, [host, token],
            <<"UPDATE invites SET expires = '1970-01-01 00:00:01' WHERE host = ? AND token = ? AND type != 'R'">>),
-    prepare(invites_expire_tokens, invites, [host, username],
+    prepare(invites_expire_tokens, invites, [host, username, expires],
            <<"UPDATE invites SET expires = '1970-01-01 00:00:01' WHERE host = ? AND username = ?"
-             " AND expires > NOW() AND type != 'R'">>),
+             " AND expires > ? AND type != 'R'">>),
     prepare(invites_get_invite, invites, [host, token],
            ?SELECT_INVITE("host = ? AND token = ?")),
     prepare(invites_get_invite_by_invitee, invites, [host, invitee, account_name],
@@ -79,11 +79,11 @@ prepare_queries(_HostType) ->
               "type = 'R' AND account_name = ?)")),
     prepare(invites_get_invites, invites, [host, username],
             ?SELECT_INVITE("host = ? AND username = ?")),
-    prepare(invites_is_reserved, invites, [host, token, account_name],
+    prepare(invites_is_reserved, invites, [host, token, account_name, expires],
            <<"SELECT COUNT(*) FROM invites WHERE host = ? AND token != ? AND account_name = ?"
-             " AND invitee = '' AND expires > NOW()">>),
-    prepare(invites_is_token_valid, invites, [host, token, username, username],
-           <<"SELECT token FROM invites WHERE host = ? AND token = ? AND invitee = '' and expires > NOW()"
+             " AND invitee = '' AND expires > ?">>),
+    prepare(invites_is_token_valid, invites, [host, token, expires, username, username],
+           <<"SELECT token FROM invites WHERE host = ? AND token = ? AND invitee = '' and expires > ?"
              " AND (? = '' OR username = ?)">>),
     prepare(invites_list_invites, invites, [host],
             ?SELECT_INVITE("host = ?")),
@@ -96,7 +96,8 @@ prepare_queries(_HostType) ->
     ok.
 
 cleanup_expired(Host) ->
-    {updated, Count} = exec(Host, invites_cleanup_expired, [Host]),
+    Now = calendar:universal_time(),
+    {updated, Count} = exec(Host, invites_cleanup_expired, [Host, Now]),
     Count.
 
 create_invite_t(Host, Invite) ->
@@ -120,7 +121,8 @@ expire_invite_by_token(Host, Token) ->
     ensure_exists(exec(Host, invites_expire_invite_by_token, [Host, Token])).
 
 expire_tokens(User, Host) ->
-    {updated, Count} = exec(Host, invites_expire_tokens, [Host, User]),
+    Now = calendar:universal_time(),
+    {updated, Count} = exec(Host, invites_expire_tokens, [Host, User, Now]),
     Count.
 
 get_invite(Host, Token) ->
@@ -134,10 +136,12 @@ get_invites_t(Host, {User, _Server}) ->
     rows_to_invites(execute_successfully(Host, invites_get_invites, [Host, User])).
 
 is_reserved_t(Host, Token, User) ->
-    count(execute_successfully(Host, invites_is_reserved, [Host, Token, User])) > 0.
+    Now = calendar:universal_time(),
+    count(execute_successfully(Host, invites_is_reserved, [Host, Token, User, Now])) > 0.
 
 is_token_valid(Host, Token, {User, _Server}) ->
-    case exec(Host, invites_is_token_valid, [Host, Token, User, User]) of
+    Now = calendar:universal_time(),
+    case exec(Host, invites_is_token_valid, [Host, Token, Now, User, User]) of
         {selected, []} ->
             case get_invite(Host, Token) of
                 {error, not_found} ->
