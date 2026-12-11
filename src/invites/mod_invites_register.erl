@@ -175,7 +175,7 @@ create_account_allowed(HostType, #invite_token{inviter = {User, Host}}) ->
     mod_invites:create_account_allowed(HostType, jid:make_bare(User, Host)) == ok.
 
 preauth_invalid(IQ, _Lan2g) ->
-    Text = ?BIN("The token provided is either invalid or expired."),
+    Text = <<"The token provided is either invalid or expired.">>,
     error_response(IQ, mongoose_xmpp_errors:item_not_found(Text)).
 
 -spec try_register_or_reset(mongoose_acc:t(),

@@ -25,6 +25,3 @@
                        %% (which should match `invitee`).
                        account_name = <<>> :: binary()
                       }).
-
-%%% FIXME - just being lazy here, replacing ejabberd's lazy T with BIN
--define(BIN(S), <<S>>).
