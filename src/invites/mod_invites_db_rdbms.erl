@@ -61,14 +61,14 @@ prepare_queries(_HostType) ->
     prepare(invites_cleanup_expired, invites,
             [host],
             <<"DELETE FROM invites WHERE host = ? AND expires < NOW()">>),
-    prepare(invites_create_invite, invites, [token, username, host, type, created_at, expores, account_name],
+    prepare(invites_create_invite, invites, [token, username, host, type, created_at, expires, account_name],
             <<"INSERT INTO invites (token, username, host, type, created_at, expires, account_name)"
               " VALUES (?, ?, ?, ?, ?, ?, ?)">>),
     prepare(invites_delete_invite_by_token, invites, [host, token],
            <<"DELETE FROM invites WHERE host = ? AND token = ?">>),
     prepare(invites_expire_invite_by_token, invites, [host, token],
            <<"UPDATE invites SET expires = '1970-01-01 00:00:01' WHERE host = ? AND token = ? AND type != 'R'">>),
-    prepare(invites_expire_tokens, invites, [host, user],
+    prepare(invites_expire_tokens, invites, [host, username],
            <<"UPDATE invites SET expires = '1970-01-01 00:00:01' WHERE host = ? AND username = ?"
              " AND expires > NOW() AND type != 'R'">>),
     prepare(invites_get_invite, invites, [host, token],
@@ -77,17 +77,17 @@ prepare_queries(_HostType) ->
            ?SELECT_INVITE(
               "host = ? AND ((type != 'R' AND type != 'T') AND invitee = ?) OR "
               "(type = 'R' AND account_name = ?)")),
-    prepare(invites_get_invites, invites, [host, user],
+    prepare(invites_get_invites, invites, [host, username],
             ?SELECT_INVITE("host = ? AND username = ?")),
     prepare(invites_is_reserved, invites, [host, token, account_name],
            <<"SELECT COUNT(*) FROM invites WHERE host = ? AND token != ? AND account_name = ?"
              " AND invitee = '' AND expires > NOW()">>),
-    prepare(invites_is_token_valid, invites, [host, token, user, user],
+    prepare(invites_is_token_valid, invites, [host, token, username, username],
            <<"SELECT token FROM invites WHERE host = ? AND token = ? AND invitee = '' and expires > NOW()"
              " AND (? = '' OR username = ?)">>),
     prepare(invites_list_invites, invites, [host],
             ?SELECT_INVITE("host = ?")),
-    prepare(invites_remove_user, invites, [host, user],
+    prepare(invites_remove_user, invites, [host, username],
            <<"DELETE FROM invites WHERE host = ? AND username = ?">>),
     prepare(invites_set_invitee, invites, [invitee, account_name, account_name, host, token, account_name],
            <<"UPDATE invites SET invitee = ?, account_name ="
