@@ -97,7 +97,7 @@ maybe_respond_with_error({From, To, _Packet}, Acc) ->
 match_rules([{Conditions, Action} = Rule | Rules], Acc) ->
     case match_conditions(Conditions, Acc, #{}) of
         true ->
-            ?LOG_WARNING(#{what => matched_rule, rule => Rule, acc => Acc}),
+            ?LOG_DEBUG(#{what => mod_filter_matched_rule, rule => Rule, acc => Acc}),
             Action;
         false ->
             match_rules(Rules, Acc)
