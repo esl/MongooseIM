@@ -517,6 +517,7 @@ all_modules() ->
                           ttl => 3600, secret => <<"some secret">>},
                         #{host => <<"192.168.0.1">>, type => turn}]},
       mod_external_filter => mod_config(mod_external_filter, #{pool_tag => external_filter_http}),
+      mod_filter => #{rules => example_mod_filter_rules()},
       mod_csi => mod_config(mod_csi, #{buffer => #{max_size => 40}}),
       mod_http_upload =>
           mod_config(
@@ -610,6 +611,24 @@ all_modules() ->
                                                            geriatric => 3600,
                                                            repeat_after => 1800}})
     }.
+
+example_mod_filter_rules() ->
+    [#{sender => #{user_regexp => ~"^(?:alice|bob)_(?<user_suffix>[0-9]+)$",
+                   server_regexp => ~"^(?<server>.+)$"},
+       recipient => #{user_regexp => ~"^(?:alice|bob)_(?<user_suffix>[0-9]+)$",
+                      server_regexp => ~"^(?<server>.+)$"},
+       action => allow},
+     #{sender => #{user_regexp => ~"^(?:alice|bob)_[0-9]+$",
+                   server_regexp => ~"^(?<server>.+)$"},
+       recipient => #{server_regexp => ~"^(?<server>.+)$",
+                      user_regexp => ~"^(?:service)?$"},
+       action => allow},
+     #{sender => #{user_regexp => ~"^(?:alice|bob)_[0-9]+$",
+                   server_regexp => ~"^(?<server>.+)$"},
+       recipient => #{server_regexp => ~"\\.(?<server>.+)$",
+                      server_type => component},
+       action => allow},
+     #{action => deny}].
 
 custom_mod_event_pusher_http() ->
     #{handlers =>
