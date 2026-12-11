@@ -1735,8 +1735,6 @@ mod_filter(_Config) ->
           R(Rule#{~"recipient" => #{~"server_type" => ~"component"}})),
     ?cfgh(P ++ [1, recipient, host_type], ~"type1",
           R(Rule#{~"recipient" => #{~"host_type" => ~"type1"}})),
-    ?cfgh(P ++ [1, recipient, parent_domain], ~"example.com",
-          R(Rule#{~"recipient" => #{~"parent_domain" => ~"example.com"}})),
     ?errh(T(#{~"rules" => #{}})),
     ?errh(R(Rule#{~"action" := ~"drop"})),
     ?errh(R(Rule#{~"stanza_type" => ~"chat"})),
@@ -1747,8 +1745,7 @@ mod_filter(_Config) ->
     ?errh([#{reason := invalid_regexp}], R(Rule#{~"recipient" => #{~"server_regexp" => ~"["}})),
     ?errh([#{reason := invalid_regexp}], R(Rule#{~"recipient" => #{~"resource_regexp" => ~"["}})),
     ?errh(R(Rule#{~"recipient" => #{~"server_type" => ~"unknown"}})),
-    ?errh(R(Rule#{~"recipient" => #{~"host_type" => ~""}})),
-    ?errh(R(Rule#{~"recipient" => #{~"parent_domain" => 1}})).
+    ?errh(R(Rule#{~"recipient" => #{~"host_type" => ~""}})).
 
 mod_inbox(_Config) ->
     check_module_defaults(mod_inbox),

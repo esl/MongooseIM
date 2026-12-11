@@ -128,23 +128,23 @@
 [modules.mod_filter]
   # 1. Alice and Bob (with matching suffixes) can communicate with each other, and with themselves
   [[modules.mod_filter.rules]]
-    sender.user_regexp = "^(?:alice|bob)_(?<user_suffix>[0-9]+)$"
-    recipient.user_regexp = "^(?:alice|bob)_(?<user_suffix>[0-9]+)$"
+    sender.user_regexp = "^(?:alice|bob)_(?<user_suffix>.+)$"
+    recipient.user_regexp = "^(?:alice|bob)_(?<user_suffix>.+)$"
     sender.server_regexp = "^(?<server>.+)$"
     recipient.server_regexp = "^(?<server>.+)$"
     action = "allow"
 
-  # 2. Alice and Bob can send to the server, and to the 'service' user at their domain
+  # 2. Alice and Bob can send to their server
   [[modules.mod_filter.rules]]
-    sender.user_regexp = "^(?:alice|bob)_[0-9]+$"
+    sender.user_regexp = "^(?:alice|bob)_.+$"
     sender.server_regexp = "^(?<server>.+)$"
     recipient.server_regexp = "^(?<server>.+)$"
-    recipient.user_regexp = "^(?:service)?$"
+    recipient.user = ""
     action = "allow"
 
   # 3. Alice and Bob can send to a one-level subdomain component connected to their domain
   [[modules.mod_filter.rules]]
-    sender.user_regexp = "^(?:alice|bob)_[0-9]+$"
+    sender.user_regexp = "^(?:alice|bob)_.+$"
     sender.server_regexp = "^(?<server>.+)$"
     recipient.server_regexp = "\\.(?<server>.+)$"
     recipient.server_type = "component"

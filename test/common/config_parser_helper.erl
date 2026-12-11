@@ -613,17 +613,17 @@ all_modules() ->
     }.
 
 example_mod_filter_rules() ->
-    [#{sender => #{user_regexp => ~"^(?:alice|bob)_(?<user_suffix>[0-9]+)$",
+    [#{sender => #{user_regexp => ~"^(?:alice|bob)_(?<user_suffix>.+)$",
                    server_regexp => ~"^(?<server>.+)$"},
-       recipient => #{user_regexp => ~"^(?:alice|bob)_(?<user_suffix>[0-9]+)$",
+       recipient => #{user_regexp => ~"^(?:alice|bob)_(?<user_suffix>.+)$",
                       server_regexp => ~"^(?<server>.+)$"},
        action => allow},
-     #{sender => #{user_regexp => ~"^(?:alice|bob)_[0-9]+$",
+     #{sender => #{user_regexp => ~"^(?:alice|bob)_.+$",
                    server_regexp => ~"^(?<server>.+)$"},
        recipient => #{server_regexp => ~"^(?<server>.+)$",
-                      user_regexp => ~"^(?:service)?$"},
+                      user => ~""},
        action => allow},
-     #{sender => #{user_regexp => ~"^(?:alice|bob)_[0-9]+$",
+     #{sender => #{user_regexp => ~"^(?:alice|bob)_.+$",
                    server_regexp => ~"^(?<server>.+)$"},
        recipient => #{server_regexp => ~"\\.(?<server>.+)$",
                       server_type => component},

@@ -21,7 +21,6 @@
 -type server_type() :: component | subdomain | domain | other.
 -type jid_conditions() :: #{server_type => server_type(),
                             host_type => mongooseim:host_type(),
-                            parent_domain => binary(),
                             user => binary(),
                             server => binary(),
                             resource => binary(),
@@ -33,13 +32,11 @@
                          sender => jid_conditions(),
                          recipient => jid_conditions()}.
 -type condition_key() :: user | server | resource | host_type | server_type
-                       | parent_domain
                        | user_regexp | server_regexp | resource_regexp.
 -type condition_value() :: binary() | server_type() | regexp().
 -type condition() :: {stanza_type, binary()}
                    | {sender | recipient, user | server | resource | host_type, binary()}
                    | {recipient, server_type, server_type()}
-                   | {recipient, parent_domain, binary()}
                    | {sender | recipient, user_regexp | server_regexp | resource_regexp, regexp()}.
 -type rule() :: {[condition()], action()}.
 -type bindings() :: #{binary() => binary()}.
@@ -144,8 +141,6 @@ match_condition(server_type, ServerType, #jid{lserver = LServer}, Bindings) ->
     match(ServerType, server_type(LServer), Bindings);
 match_condition(host_type, HostType, #jid{lserver = LServer}, Bindings) ->
     match({ok, HostType}, mongoose_domain_api:get_host_type(LServer), Bindings);
-match_condition(parent_domain, ParentDomain, #jid{lserver = LServer}, Bindings) ->
-    match({ok, ParentDomain}, parent_domain(LServer), Bindings);
 match_condition(user, User, #jid{luser = LUser}, Bindings) ->
     match(User, LUser, Bindings);
 match_condition(server, Server, #jid{lserver = LServer}, Bindings) ->
@@ -179,15 +174,6 @@ match_regexp(#regexp{compiled = Regexp, namelist = CaptureKeys}, Value, Bindings
         {match, Merged}
     else
         _ -> nomatch
-    end.
-
--spec parent_domain(jid:lserver()) -> {ok, jid:lserver()} | {error, not_found}.
-parent_domain(LServer) ->
-    case mongoose_domain_api:get_subdomain_info(LServer) of
-        {ok, #{parent_domain := ParentDomain}} when is_binary(ParentDomain) ->
-            {ok, ParentDomain};
-        _ ->
-            {error, not_found}
     end.
 
 -spec server_type(jid:lserver()) -> server_type().
@@ -236,8 +222,7 @@ jid_config_spec() ->
 -spec extra_recipient_config_spec() -> mongoose_config_spec:config_section().
 extra_recipient_config_spec() ->
     #section{items = #{~"server_type" => #option{type = atom, validate = {enum, server_types()}},
-                       ~"host_type" => #option{type = binary, validate = non_empty},
-                       ~"parent_domain" => #option{type = binary}}}.
+                       ~"host_type" => #option{type = binary, validate = non_empty}}}.
 
 -spec server_types() -> [server_type()].
 server_types() ->
