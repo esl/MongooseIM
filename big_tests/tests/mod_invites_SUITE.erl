@@ -51,7 +51,8 @@ groups() ->
        adhoc_command_invite,
        adhoc_command_create_account,
        max_invites,
-       ibr_roster_invite
+       ibr_roster_invite,
+       ibr_roster_invite_max_invites
       ]
      },
      {create_account_not_allowed, [parallel],
@@ -63,7 +64,8 @@ groups() ->
        preauthenticated_roster_subscription,
        stream_feature,
        ibr,
-       ibr_conflict
+       ibr_conflict,
+       ibr_roster_invite_not_allowed
       ]
      }].
 
@@ -349,7 +351,7 @@ ibr_roster_invite(Config) ->
     Alice = fresh_client_with_stream(Config, alice),
     Username = escalus_client:username(Alice),
     Server = escalus_client:server(Alice),
-    #invite_token{token = Token} = create_roster_invite({<<"inviter">>, Server}),
+    #invite_token{token = Token} = create_roster_invite({<<"ibr_roster_invite_inviter">>, Server}),
 
     escalus:assert(
       is_iq_result,
@@ -381,6 +383,32 @@ ibr_roster_invite(Config) ->
      ),
     unregister_user(Username, Server),
     delete_tokens(Server, [Token]).
+
+ibr_roster_invite_not_allowed(Config) ->
+    Alice = fresh_client_with_stream(Config, alice),
+    Server = escalus_client:server(Alice),
+    #invite_token{token = Token} = create_roster_invite({<<"ibr_roster_invite_not_allowed_inviter">>, Server}),
+    escalus:assert(
+      is_iq_error,
+      send_pars(Alice, Token)
+     ),
+    delete_tokens(Server, [Token]).
+
+ibr_roster_invite_max_invites(Config) ->
+    Alice = fresh_client_with_stream(Config, alice),
+    Server = escalus_client:server(Alice),
+    #invite_token{token = Token} = create_roster_invite({<<"ibr_roster_invite_max_invites_inviter">>, Server}),
+    Tokens = lists:foldl(
+               fun(_, Acc) ->
+                       #invite_token{token = AccountToken} =
+                           create_account_invite({<<"ibr_roster_invite_max_invites_inviter">>, Server}, <<>>, false),
+                       [AccountToken | Acc]
+               end, [], lists:seq(1, ?MAX_INVITES)),
+    escalus:assert(
+      is_iq_error,
+      send_pars(Alice, Token)
+     ),
+    delete_tokens(Server, [Token | Tokens]).
 
 ibr_conflict(Config) ->
     %% To protect against abuse we need to keep track of tokens being used across simultaneous

@@ -58,7 +58,7 @@
          format_invite/2,
          get_invite/3,
          get_invites_tree_t/2,
-         is_create_allowed/2,
+         is_not_max_invites_exceeded/2,
          is_expired/1,
          is_reserved/4,
          is_token_valid/3,
@@ -623,17 +623,17 @@ check_account_name_t(HostType, AccountName, Host) ->
 check_max_invites_t(_HostType, roster_only, _) ->
     ok;
 check_max_invites_t(HostType, _Type, Inviter) ->
-    case is_create_allowed_t(HostType, Inviter) of
+    case is_not_max_invites_exceeded_t(HostType, Inviter) of
         true ->
             ok;
         false ->
             {error, num_invites_exceeded}
     end.
 
-is_create_allowed(HostType, Inviter) ->
-    transaction(HostType, fun() -> is_create_allowed_t(HostType, Inviter) end).
+is_not_max_invites_exceeded(HostType, Inviter) ->
+    transaction(HostType, fun() -> is_not_max_invites_exceeded_t(HostType, Inviter) end).
 
-is_create_allowed_t(HostType, Inviter) ->
+is_not_max_invites_exceeded_t(HostType, Inviter) ->
     case get_max_invites(HostType, Inviter) of
         infinity ->
             true;
