@@ -390,6 +390,14 @@ ibr_roster_invite(Config) ->
          )
        )
      ),
+
+    lists:foldl(
+      fun(_, Acc) ->
+              #invite_token{token = AccountToken} = create_account_invite({<<"ibr_roster_invite_inviter">>, Server}),
+              [AccountToken | Acc]
+      end, [], lists:seq(1, ?MAX_INVITES - 1)
+     ),
+    {error,num_invites_exceeded} = create_account_invite({<<"ibr_roster_invite_inviter">>, Server}),
     unregister_user(Username, Server),
     delete_tokens(Server, [Token]).
 
@@ -603,6 +611,8 @@ stream_start(Server, From) ->
                              <<"xmlns:stream">> => <<"http://etherx.jabber.org/streams">>}}.
 
 % elp:ignore W0008 (unreachable_test)
+create_account_invite({_User, _Host} = Inviter) ->
+    create_account_invite(Inviter, <<>>, false);
 create_account_invite(Host) ->
     create_account_invite({<<>>, Host}, <<>>, false).
 

@@ -185,9 +185,13 @@ set_invitee(F, _Host, Token, Invitee, AccountName) ->
                Invite ->
                    case F() of
                        ok ->
-                           ok =
-                               mnesia:write(Invite#invite_token{invitee = Invitee,
-                                                                account_name = AccountName});
+                           case AccountName of
+                               <<>> ->
+                                   ok = mnesia:write(Invite#invite_token{invitee = Invitee});
+                               _ ->
+                                   ok = mnesia:write(Invite#invite_token{invitee = Invitee,
+                                                                         account_name = AccountName})
+                           end;
                        {error, _Res} = Error ->
                            Error
                    end

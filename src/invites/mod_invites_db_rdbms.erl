@@ -89,9 +89,10 @@ prepare_queries(_HostType) ->
             ?SELECT_INVITE("host = ?")),
     prepare(invites_remove_user, invites, [host, user],
            <<"DELETE FROM invites WHERE host = ? AND username = ?">>),
-    prepare(invites_set_invitee, invites, [invitee, account_name, host, token, account_name],
-           <<"UPDATE invites SET invitee = ?, account_name = ? WHERE host = ? AND token = ? AND invitee = ''"
-             " AND (type != 'R' OR account_name = '' OR ? = '')">>),
+    prepare(invites_set_invitee, invites, [invitee, account_name, account_name, host, token, account_name],
+           <<"UPDATE invites SET invitee = ?, account_name ="
+             " CASE WHEN ? = '' THEN account_name ELSE ? END"
+             " WHERE host = ? AND token = ? AND invitee = '' AND (type != 'R' OR account_name = '' OR ? = '')">>),
     ok.
 
 cleanup_expired(Host) ->
@@ -159,7 +160,7 @@ set_invitee(Fun, Host, Token, Invitee, AccountName) ->
     F = fun() ->
                 case execute_successfully(
                        Host, invites_set_invitee,
-                       [Invitee, AccountName, Host, Token, AccountName])
+                       [Invitee, AccountName, AccountName, Host, Token, AccountName])
                 of
                     {updated, 1} ->
                         ok = Fun();
