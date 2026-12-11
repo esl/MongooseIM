@@ -1030,4 +1030,6 @@ pretty_format_command_error(user_not_exists) ->
 pretty_format_command_error(reserved) ->
     "Username is reserved";
 pretty_format_command_error(account_name_invalid) ->
-    "Username is invalid".
+    "Username is invalid";
+pretty_format_command_error(Reason) ->
+    lists:flatten(io_lib:format("command failed with reason: ~p", [Reason])).
