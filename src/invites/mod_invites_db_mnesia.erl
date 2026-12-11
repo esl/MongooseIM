@@ -73,19 +73,19 @@ create_invite_t(_Host, Invite) ->
     ok = mnesia:write(Invite),
     Invite.
 
-delete_invite_by_token(_Host, Token) ->
+delete_invite_by_token(Host, Token) ->
     case mnesia:dirty_read(invite_token, Token) of
-        [_Invite] ->
+        [#invite_token{inviter = {_, Host}}] ->
             mnesia:dirty_delete(invite_token, Token);
-        [] ->
+        _ ->
             {error, not_found}
     end.
 
-expire_invite_by_token(_Host, Token) ->
+expire_invite_by_token(Host, Token) ->
     case mnesia:dirty_read(invite_token, Token) of
-        [Invite] ->
+        [#invite_token{inviter = {_, Host}} = Invite] ->
             mnesia:dirty_write(Invite#invite_token{expires = {{1970, 1, 1}, {0, 0, 1}}});
-        [] ->
+        _ ->
             {error, not_found}
     end.
 
