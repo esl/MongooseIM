@@ -153,8 +153,17 @@ list_invites(Host) ->
     rows_to_invites(exec(Host, invites_list_invites, [Host])).
 
 remove_user(User, Server) ->
-    {updated, Res} = exec(Server, invites_remove_user, [Server, User]),
-    Res.
+    {updated, _} = exec(Server, invites_remove_user, [Server, User]),
+    F = fun() ->
+                get_invite_by_invitee_t(Server, {User, Server})
+        end,
+    {atomic, Res} = transaction(Server, F),
+    case Res of
+        {error, not_found} ->
+            ok;
+        #invite_token{token = Token} ->
+            ok = delete_invite_by_token(Server, Token)
+    end.
 
 set_invitee(Fun, Host, Token, Invitee, AccountName) ->
     F = fun() ->

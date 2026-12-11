@@ -119,7 +119,7 @@ init_per_suite(Config0) ->
             config_parser_helper:config(
               [modules],
               #{mod_invites => #{ token_expire_seconds => 3600
-                                , max_invites => infinity
+                                , max_invites => 100
                                 }})
     }),
 
@@ -243,10 +243,16 @@ remove_user(Config) ->
     Server = ?config(server, Config),
     User = ?config(user, Config),
     Inviter = {User, Server},
+    #invite_token{token = Token} = create_account_invite({<<"inviter">>, Server}),
+    ok = mod_invites:set_invitee(host_type(), Server, Token, jid:make_bare(User, Server)),
     #invite_token{} = create_account_invite(Inviter),
     ?match(1, length(get_invites(Inviter))),
     remove_user(User, Server),
-    ?match(0, length(get_invites(Inviter))).
+    ?match(0, length(get_invites(Inviter))),
+    #invite_token{token = Token2} = create_account_invite({<<"inviter">>, Server}),
+    ok = mod_invites:set_invitee(host_type(), Server, Token2, jid:make_bare(User, Server)),
+    #invite_token{} = create_account_invite(Inviter),
+    remove_user(User, Server).
 
 expire_tokens(Config) ->
     Server = ?config(server, Config),
