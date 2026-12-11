@@ -275,6 +275,8 @@ is_reserved(Config) ->
     ?match(false, mod_invites:is_reserved(host_type(), Server, Token, <<"reserved_user">>)),
     ?match(true,
            mod_invites:is_reserved(host_type(), Server, <<"some_other_token">>, <<"reserved_user">>)),
+    ?match(true,
+           mod_invites:is_reserved(host_type(), Server, <<"some_other_token">>, <<"ReServed_User">>)),
     %% "use" token to create account under different name, then it should not be reserved anymore
     mod_invites:set_invitee(host_type(), Server, Token, jid:make_bare(<<"some_other_username">>, Server)),
     ?match(false,

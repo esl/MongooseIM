@@ -329,6 +329,7 @@ ibr(Config) ->
      ),
     #invite_token{token = Token} = create_account_invite(Server),
     #invite_token{token = Token2} = create_account_invite({<<>>, Server}, <<"reserved">>, false),
+    #invite_token{token = Token3} = create_account_invite({<<>>, Server}, <<"LOUD_RESERVED">>, false),
     escalus:assert(
       is_iq_result,
       send_pars(Alice, Token)
@@ -337,6 +338,14 @@ ibr(Config) ->
       is_iq_error,
       send_iq_register(Alice, <<"reserved">>, <<"topSigrid">>)
      ),
+    escalus:assert(
+      is_iq_error,
+      send_iq_register(Alice, <<"ReSeRvEd">>, <<"topSigrid">>)
+     ),
+    escalus:assert(
+      is_iq_error,
+      send_iq_register(Alice, <<"loud_reserved">>, <<"topSigrid">>)
+     ),
     ?match(true, is_token_valid(Server, Token)),
     escalus:assert(
       is_iq_result,
@@ -344,7 +353,7 @@ ibr(Config) ->
      ),
     ?match(false, is_token_valid(Server, Token)),
     unregister_user(Username, Server),
-    delete_tokens(Server, [Token, Token2]),
+    delete_tokens(Server, [Token, Token2, Token3]),
     ok.
 
 ibr_roster_invite(Config) ->

@@ -544,7 +544,12 @@ is_expired(#invite_token{expires = Expires}) ->
           calendar:now_to_universal_time(Now)).
 
 is_reserved(HostType, Host, Token, AccountName) ->
-    transaction(HostType, fun() -> is_reserved_t(HostType, Host, Token, AccountName) end).
+    case jid:nodeprep(AccountName) of
+        error ->
+            true;
+        LAccountName ->
+            transaction(HostType, fun() -> is_reserved_t(HostType, Host, Token, LAccountName) end)
+    end.
 
 is_reserved_t(HostType, Host, Token, AccountName) ->
     db_call(HostType, is_reserved_t, [Host, Token, AccountName]).
