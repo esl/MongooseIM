@@ -125,6 +125,35 @@
 [modules.mod_external_filter]
   pool_tag = "external_filter_http"
 
+[modules.mod_filter]
+  # 1. Alice and Bob (with matching suffixes) can communicate with each other, and with themselves
+  [[modules.mod_filter.rules]]
+    sender.user_regexp = "^(?:alice|bob)_(?<user_suffix>.+)$"
+    recipient.user_regexp = "^(?:alice|bob)_(?<user_suffix>.+)$"
+    sender.server_regexp = "^(?<server>.+)$"
+    recipient.server_regexp = "^(?<server>.+)$"
+    action = "allow"
+
+  # 2. Alice and Bob can send to their server
+  [[modules.mod_filter.rules]]
+    sender.user_regexp = "^(?:alice|bob)_.+$"
+    sender.server_regexp = "^(?<server>.+)$"
+    recipient.server_regexp = "^(?<server>.+)$"
+    recipient.user = ""
+    action = "allow"
+
+  # 3. Alice and Bob can send to a one-level subdomain component connected to their domain
+  [[modules.mod_filter.rules]]
+    sender.user_regexp = "^(?:alice|bob)_.+$"
+    sender.server_regexp = "^(?<server>.+)$"
+    recipient.server_regexp = "\\.(?<server>.+)$"
+    recipient.server_type = "component"
+    action = "allow"
+
+  # 4. Other user-originating traffic is blocked
+  [[modules.mod_filter.rules]]
+    action = "deny"
+
 [modules.mod_http_upload]
   host = "upload.@HOST@"
   backend = "s3"

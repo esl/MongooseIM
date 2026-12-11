@@ -99,7 +99,8 @@
               strip_params/0,
               stanza_params/0,
               ns_key/0,
-              ns_key_value/0]).
+              ns_key_value/0,
+              origin/0]).
 
 -type new_acc_params() :: #{
         location := location(),

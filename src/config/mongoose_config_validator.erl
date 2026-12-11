@@ -10,7 +10,8 @@
 -type validator() ::
         any | non_empty | non_negative | positive | module | {module, Prefix :: atom()} | jid
       | jid_localpart | domain | subdomain_template | url | ip_address | ip_mask | network_address
-      | port | filename | dirname | loglevel | pool_name | shaper | access_rule | {enum, list()}.
+      | port | filename | dirname | loglevel | pool_name | shaper | access_rule | regexp
+      | {enum, list()}.
 
 -type section_validator() :: any | non_empty.
 
@@ -30,6 +31,7 @@ validate(V, binary, {module, Prefix}) ->
 validate(V, binary, jid) -> validate_jid(V);
 validate(V, binary, jid_localpart) -> validate_jid_localpart(V);
 validate(V, binary, ldap_filter) -> validate_ldap_filter(V);
+validate(V, binary, regexp) -> validate_regexp(V);
 validate(V, integer, non_negative) -> validate_non_negative_integer(V);
 validate(V, integer, positive) -> validate_positive_integer(V);
 validate(V, integer, port) -> validate_port(V);
@@ -141,6 +143,15 @@ validate_jid_localpart(Value) ->
 
 validate_ldap_filter(Value) ->
     {ok, _} = eldap_filter:parse(Value).
+
+validate_regexp(Value) ->
+    case re:compile(Value, [unicode, ucp]) of
+        {ok, _Compiled} ->
+            ok;
+        {error, {Reason, Offset}} ->
+            error(#{what => invalid_regexp, text => ~"Invalid regular expression",
+                    regexp => Value, regexp_reason => Reason, regexp_offset => Offset})
+    end.
 
 validate_subdomain_template(SubdomainTemplate) ->
     case mongoose_subdomain_utils:make_subdomain_pattern(SubdomainTemplate) of
