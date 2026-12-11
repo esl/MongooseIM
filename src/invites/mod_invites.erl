@@ -196,34 +196,40 @@ cleanup_expired() ->
                 0,
                 ?ALL_HOST_TYPES).
 
+-define(with_host_type(BLOCK), with_host_type(Host, fun(HostType) -> BLOCK end)).
+
+with_host_type(Host, Fun) ->
+    maybe
+        {ok, HostType} ?= mongoose_domain_api:get_host_type(Host),
+        Result = Fun(HostType),
+        pretty_format_command_result(Result)
+    else
+        {error, not_found} ->
+            {error, pretty_format_command_error(host_unknown)}
+    end.
+
 -spec delete_invite_by_token(binary(), binary()) -> ok | {error, iodata()}.
 delete_invite_by_token(Host, Token) ->
-    {ok, HostType} = mongoose_domain_api:get_host_type(Host),
-    pretty_format_command_result(try_db_call(HostType, delete_invite_by_token, [Host, Token])).
+    ?with_host_type(try_db_call(HostType, delete_invite_by_token, [Host, Token])).
 
 -spec expire_invites(binary(), binary()) -> non_neg_integer().
 expire_invites(Host, User) ->
-    {ok, HostType} = mongoose_domain_api:get_host_type(Host),
-    pretty_format_command_result(try_db_call(HostType, expire_tokens, [User, Host])).
+    ?with_host_type(try_db_call(HostType, expire_tokens, [User, Host])).
 
 -spec expire_invite_by_token(binary(), binary()) -> ok | {error, iodata()}.
 expire_invite_by_token(Host, Token) ->
-    {ok, HostType} = mongoose_domain_api:get_host_type(Host),
-    pretty_format_command_result(try_db_call(HostType, expire_invite_by_token, [Host, Token])).
+    ?with_host_type(try_db_call(HostType, expire_invite_by_token, [Host, Token])).
 
 -spec generate_invite(binary(), binary()) -> invite_token() | {error, any()}.
 generate_invite(Host, User) ->
-    {ok, HostType} = mongoose_domain_api:get_host_type(Host),
-    pretty_format_command_result(create_account_invite(HostType, {<<>>, Host}, User, false)).
+    ?with_host_type(create_account_invite(HostType, {<<>>, Host}, User, false)).
 
 -spec generate_reset_token(binary(), binary()) -> invite_token() | {error, any()}.
 generate_reset_token(Host, User) ->
-    {ok, HostType} = mongoose_domain_api:get_host_type(Host),
-    pretty_format_command_result(create_reset_token(HostType, User, Host)).
+    ?with_host_type(create_reset_token(HostType, User, Host)).
 
 list_invites(Host) ->
-    {ok, HostType} = mongoose_domain_api:get_host_type(Host),
-    try_db_call(HostType, list_invites, [Host]).
+    ?with_host_type(try_db_call(HostType, list_invites, [Host])).
 
 format_invite(Host,
               #invite_token{token = Token,
