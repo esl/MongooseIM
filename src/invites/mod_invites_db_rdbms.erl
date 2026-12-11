@@ -225,8 +225,8 @@ row_to_invite({Host, Token, User, Invitee, Type, AccountName, Expires, CreatedAt
        created_at = fix_datetime(CreatedAt)
       }.
 
-fix_datetime({Date, {H, M, S}}) ->
-    {Date, {M, H, floor(S)}}.
+fix_datetime({Date, {Hours, Minutes, Seconds}}) ->
+    {Date, {Hours, Minutes, floor(Seconds)}}.
 
 rows_to_invites({selected, Rows}) ->
     [row_to_invite(Row) || Row <- Rows].
