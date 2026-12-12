@@ -62,6 +62,8 @@ groups() ->
        adhoc_command_invite,
        adhoc_command_create_account_not_allowed,
        preauthenticated_roster_subscription,
+       pars_inviter_offline,
+       pars_bad_token,
        stream_feature,
        ibr,
        ibr_conflict,
@@ -120,9 +122,15 @@ end_per_group(_Group, Config) ->
     dynamic_modules:stop(domain_helper:host_type(), mod_invites),
     Config.
 
+init_per_testcase(pars_bad_token = CaseName, Config) ->
+    logger_ct_backend:start(),
+    escalus:init_per_testcase(CaseName, Config);
 init_per_testcase(CaseName, Config) ->
     escalus:init_per_testcase(CaseName, Config).
 
+end_per_testcase(pars_bad_token = CaseName, Config) ->
+    logger_ct_backend:stop(),
+    escalus:init_per_testcase(CaseName, Config);
 end_per_testcase(CaseName, Config) ->
     escalus:end_per_testcase(CaseName, Config).
 
@@ -270,8 +278,8 @@ max_invites(Config) ->
 %%--------------------------------------------------------------------
 preauthenticated_roster_subscription(Config) ->
     escalus:fresh_story(
-      Config, [{alice, 1}, {bob, 1}],
-      fun(Alice, Bob) ->
+      Config, [{alice, 1}, {bob, 2}],
+      fun(Alice, Bob, _Blob) ->
               BobJID = escalus_client:short_jid(Bob),
               PreAuthToken = token_from_uri(send_adhoc_invite(Bob)),
               escalus_client:send(
@@ -286,18 +294,90 @@ preauthenticated_roster_subscription(Config) ->
                   BobJID
                  )),
 
-              [_, _, _, AliceIq, AlicePres] = escalus_client:wait_for_stanzas(Alice, 5),
+              Stanzas = escalus_client:wait_for_stanzas(Alice, 5),
+              {AliceIq, AlicePres} =
+                  lists:foldl(
+                    fun(#xmlel{name = <<"iq">>} = Iq, {_, Pres}) ->
+                            {Iq, Pres};
+                       (#xmlel{name = <<"presence">>} = Pres, {Iq, _}) ->
+                            {Iq, Pres}
+                    end, {undefined, undefined}, Stanzas
+                   ),
 
               escalus:assert(is_roster_set, AliceIq),
               escalus:assert(roster_contains, [BobJID], AliceIq),
               Query = exml_query:subelement(AliceIq, <<"query">>),
               ?match([#xmlel{attrs = #{<<"subscription">> := <<"to">>}}], Query#xmlel.children),
 
-              escalus:assert(is_presence_with_type, [<<"subscribe">>], AlicePres),
+              escalus:assert(is_presence_with_type, [<<"subscribed">>], AlicePres),
 
               [BobStanza] = escalus_client:wait_for_stanzas(Bob, 1),
               escalus:assert(is_roster_set, BobStanza),
 
+              ok
+      end).
+
+pars_inviter_offline(Config) ->
+    escalus:fresh_story(
+      Config, [{alice, 1}, {bob, 1}],
+      fun(Alice, Bob) ->
+              BobJID = escalus_client:short_jid(Bob),
+              PreAuthToken = token_from_uri(send_adhoc_invite(Bob)),
+              mongoose_helper:logout_user(Config, Bob),
+
+              escalus_client:send(
+                Alice,
+                escalus_stanza:iq_set(<<"jabber:iq:roster">>, [#xmlel{name = <<"item">>, attrs = #{<<"jid">> => escalus_client:short_jid(Bob)}}])
+               ),
+              _ = escalus_client:wait_for_stanzas(Alice, 2),
+
+              escalus_client:send(
+                Alice,
+                escalus_stanza:to(
+                  escalus_stanza:presence(<<"subscribe">>, [preauth(PreAuthToken)]),
+                  BobJID
+                 )),
+
+              Stanzas = escalus_client:wait_for_stanzas(Alice, 5),
+              {AliceIqs, AlicePresences} =
+                  lists:foldl(
+                    fun(#xmlel{name = <<"iq">>} = Iq, {Iqs, Pres}) ->
+                            {[Iq | Iqs], Pres};
+                       (#xmlel{name = <<"presence">>} = Pres, {Iqs, Presences}) ->
+                            {Iqs, [Pres | Presences]}
+                    end, {[], []}, Stanzas),
+
+              AliceIq = hd(AliceIqs),
+              escalus:assert(is_roster_set, AliceIq),
+              escalus:assert(roster_contains, [BobJID], AliceIq),
+              Query = exml_query:subelement(AliceIq, <<"query">>),
+              ?match([#xmlel{attrs = #{<<"subscription">> := <<"to">>}}], Query#xmlel.children),
+
+              escalus:assert_many(
+                [fun(El) -> escalus_pred:is_presence_with_type(<<"subscribed">>, El) end,
+                 fun(El) -> escalus_pred:is_presence_with_type(<<"subscribe">>, El) end],
+                AlicePresences),
+
+              ok
+      end).
+
+pars_bad_token(Config) ->
+    escalus:fresh_story(
+      Config, [{alice, 1}, {bob, 1}],
+      fun(Alice, Bob) ->
+              BobJID = escalus_client:short_jid(Bob),
+
+              logger_ct_backend:capture(error),
+              escalus_client:send(
+                Alice,
+                escalus_stanza:to(
+                  escalus_stanza:presence(<<"subscribe">>, [preauth(<<"phantasy_token">>)]),
+                  BobJID
+                 )),
+
+              logger_ct_backend:stop_capture(),
+              FilterFun = fun(_, Msg) -> re:run(Msg, "(.*)") /= nomatch end,
+              [] = logger_ct_backend:recv(FilterFun),
               ok
       end).
 

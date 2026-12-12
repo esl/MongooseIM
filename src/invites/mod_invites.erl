@@ -39,7 +39,7 @@
 
 %% hooks and callbacks
 -export([adhoc_commands/3, user_send_xmlel/3, remove_user/3,
-         s2s_receive_packet/3, user_receive_packet/3, stream_feature_register/3]).
+         roster_in_subscription/3, stream_feature_register/3]).
 
 %% Service Discovery
 -export([disco_local_identity/3, disco_local_features/3, disco_local_items/3]).
@@ -165,10 +165,10 @@ hooks(HostType) ->
      {disco_local_items, HostType, fun ?MODULE:disco_local_items/3, #{}, 50},
      {disco_local_features, HostType, fun ?MODULE:disco_local_features/3, #{}, 50},
      {disco_local_identity, HostType, fun ?MODULE:disco_local_identity/3, #{}, 50},
-     {s2s_receive_packet, HostType, fun ?MODULE:s2s_receive_packet/3, #{}, 50},
-     {user_receive_packet, HostType, fun ?MODULE:user_receive_packet/3, #{}, 50},
+     %% priority in hook below is important
+     {roster_in_subscription, HostType, fun ?MODULE:roster_in_subscription/3, #{}, 40},
      {c2s_stream_features, HostType, fun ?MODULE:stream_feature_register/3, #{}, 50},
-     %% note the sequence below is important
+     %% priority in hook below is important
      {user_send_xmlel, HostType, fun ?MODULE:user_send_xmlel/3, #{}, 10}
     ].
 
@@ -394,52 +394,38 @@ adhoc_commands(empty,
 adhoc_commands(Acc, _, _) ->
     {ok, Acc}.
 
--spec s2s_receive_packet(Acc, map(), any()) -> {ok|stop, Acc} when Acc :: mongoose_acc:t().
-s2s_receive_packet(Acc, Params, Extras) ->
-    user_receive_packet(Acc, Params, Extras).
-
--spec user_receive_packet(Acc, map(), any()) -> {ok|stop, Acc} when Acc :: mongoose_acc:t().
-user_receive_packet(Acc, _Params, _Extras) ->
-    case maybe_handle_pre_auth_token(Acc) of
-        {true, NewAcc} ->
-            {stop, NewAcc};
-        false ->
-            {ok, Acc}
-    end.
-
-maybe_handle_pre_auth_token(Acc) ->
-    case get_preauth_token(Acc) of
+roster_in_subscription(Acc, #{to := To, from := From, type := subscribe}, #{host_type := HostType}) ->
+    case get_pars_token(mongoose_acc:element(Acc)) of
         undefined ->
-            false;
+            {ok, Acc};
         Token ->
-            ?LOG_DEBUG("got preauth token: ~p", [Token]),
-            #jid{luser = LUser, lserver = LServer} = To = jid:to_bare(mongoose_acc:to_jid(Acc)),
-            HostType = mongoose_acc:host_type(Acc),
-            case is_token_valid(HostType, Token, {LUser, LServer}) of
-                true ->
-                    ?LOG_DEBUG("got valid token! ~p", [Token]),
-                    From = jid:to_bare(mongoose_acc:from_jid(Acc)),
-                    ok = roster_add(mongoose_acc:host_type(Acc), To, From, #{subscription => from, ask => out}),
-                    Acc1 = send_presence(Acc, To, From, <<"subscribed">>),
-                    Acc2 = send_presence(Acc1, To, From, <<"subscribe">>),
-                    set_invitee(HostType, LServer, Token, From),
-                    {true, Acc2};
-                false ->
-                    ?LOG_INFO(#{what => maybe_handle_preauth_token_failed,
-                                reason => token_invalid,
-                                token => Token,
-                                from => jid:to_binary(mongoose_acc:from_jid(Acc))}),
-                    false
+            case handle_preauth(HostType, Token, jid:to_bare(To), jid:to_bare(From)) of
+                ok ->
+                    %% hook result false: mod_roster stores nothing, ejabberd_sm does not route
+                    {stop, mongoose_acc:set(hook, result, false, Acc)};
+                invalid ->
+                    {ok, Acc}
             end
-    end.
+    end;
+roster_in_subscription(Acc, _, _) ->
+    {ok, Acc}.
 
-get_preauth_token(Acc) ->
-    case {mongoose_acc:stanza_name(Acc), mongoose_acc:stanza_type(Acc)} of
-        {<<"presence">>, <<"subscribe">>} ->
-            Presence = mongoose_acc:element(Acc),
-            get_pars_token(Presence);
-        _ ->
-            undefined
+handle_preauth(HostType, Token, #jid{luser = LUser, lserver = LServer} = To, From) ->
+    try is_token_valid(HostType, Token, {LUser, LServer}) of
+        true ->
+            case set_invitee(HostType, LServer, Token, From) of
+                ok ->
+                    ok = roster_add(HostType, To, From, #{subscription => from, ask => out}),
+                    route_presence(To, From, <<"subscribed">>),
+                    route_presence(To, From, <<"subscribe">>),
+                    ok;
+                {error, _} ->
+                    invalid
+            end;
+        false ->
+            invalid
+    catch
+        throw:not_found -> invalid
     end.
 
 %%--------------------------------------------------------------------
@@ -996,12 +982,18 @@ maybe_update(ask, Ask, I) ->
 maybe_update(_, _, I) ->
     I.
 
-send_presence(Acc, FromJid, ToJid, Type) ->
+route_presence(#jid{lserver = LFromServer} = FromJid, ToJid, Type) ->
     Presence = #xmlel{name = <<"presence">>,
                       attrs = #{<<"to">> => jid:to_binary(ToJid),
                                 <<"type">> => Type}},
-    Acc1 = mongoose_acc:update(FromJid, ToJid, Presence, Acc),
-    mongoose_router:route(Acc1).
+    {ok, HostType} = mongoose_domain_api:get_domain_host_type(LFromServer),
+    Acc = mongoose_acc:new(#{location => ?LOCATION,
+                             host_type => HostType,
+                             lserver => LFromServer,
+                             from_jid => FromJid,
+                             to_jid => ToJid,
+                             element => Presence }),
+    mongoose_router:route(Acc).
 
 get_pars_token(Xmlel) ->
     exml_query:path(Xmlel, [{element_with_ns, <<"preauth">>, ?NS_PARS}, {attr, <<"token">>}], undefined).
