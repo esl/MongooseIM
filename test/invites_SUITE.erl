@@ -190,7 +190,7 @@ gen_invite(Config) ->
     %% TooLongHostname = list_to_binary([$a || _ <- lists:seq(1, 1024)]),
     %% ?match({error, hostname_invalid}, create_invite(<<"foo">>, TooLongHostname)),
     mod_invites:expire_invites(Server, <<>>),
-    ?match(2, mod_invites:cleanup_expired()),
+    ?match(2, mod_invites:cleanup_expired(Server)),
     ok.
 
 expire_and_delete(Config) ->
@@ -208,11 +208,11 @@ cleanup_expired(Config) ->
     create_account_invite({<<"foo">>, Server}),
     mod_invites:expire_invites(Server, <<"foo">>),
     Token = token_from_uri(element(1, create_invite(<<"foobar">>, Server))),
-    ?match(1, mod_invites:cleanup_expired()),
+    ?match(1, mod_invites:cleanup_expired(Server)),
     ?match(#invite_token{}, mod_invites:get_invite(host_type(), Server, Token)),
-    ?match(0, mod_invites:cleanup_expired()),
+    ?match(0, mod_invites:cleanup_expired(Server)),
     mod_invites:expire_invites(Server, <<>>),
-    ?match(1, mod_invites:cleanup_expired()).
+    ?match(1, mod_invites:cleanup_expired(Server)).
 
 token_valid(Config) ->
     Server = ?config(server, Config),
@@ -234,10 +234,10 @@ token_valid(Config) ->
            mod_invites:is_token_valid(host_type(), AccountToken, {<<"someoneElse">>, Server})),
     mod_invites:expire_invites(Server, <<"foo">>),
     ?match(false, mod_invites:is_token_valid(host_type(), AccountToken, Inviter)),
-    mod_invites:cleanup_expired(),
+    mod_invites:cleanup_expired(Server),
     remove_user(User, Server),
     mod_invites:expire_invites(Server, <<>>),
-    ?match(1, mod_invites:cleanup_expired()).
+    ?match(1, mod_invites:cleanup_expired(Server)).
 
 remove_user(Config) ->
     Server = ?config(server, Config),
@@ -265,14 +265,14 @@ expire_tokens(Config) ->
     ?match(true, mod_invites:is_token_valid(host_type(), RosterToken, Inviter)),
     ?match(false, mod_invites:is_token_valid(host_type(), AccountToken, Inviter)),
     ?match(0, mod_invites:expire_invites(Server, User)),
-    mod_invites:cleanup_expired(),
+    mod_invites:cleanup_expired(Server),
     remove_user(User, Server).
 
 is_reserved(Config) ->
     Server = ?config(server, Config),
     Inviter = {<<"inviter">>, Server},
     mod_invites:expire_invites(Server, <<"inviter">>),
-    mod_invites:cleanup_expired(),
+    mod_invites:cleanup_expired(Server),
     #invite_token{token = Token} =
         mod_invites:create_account_invite(host_type(), Inviter, <<"reserved_user">>, false),
     ?match({error, reserved},

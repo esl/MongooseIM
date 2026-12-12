@@ -45,7 +45,7 @@
 -export([disco_local_identity/3, disco_local_features/3, disco_local_items/3]).
 
 %% commands
--export([cleanup_expired/0,
+-export([cleanup_expired/1,
          delete_invite_by_token/2,
          expire_invite_by_token/2,
          expire_invites/2,
@@ -183,19 +183,6 @@ stop(HostType) ->
 %%--------------------------------------------------------------------
 %%| ejabberd command callbacks
 
-cleanup_expired() ->
-    lists:foldl(fun(Host, Count) ->
-                        {ok, HostType} = mongoose_domain_api:get_host_type(Host),
-                        case gen_mod:is_loaded(HostType, ?MODULE) of
-                            true ->
-                                Count + db_call(HostType, cleanup_expired, [Host]);
-                            false ->
-                                Count
-                        end
-                end,
-                0,
-                ?ALL_HOST_TYPES).
-
 -define(with_host_type(BLOCK), with_host_type(Host, fun(HostType) -> BLOCK end)).
 
 with_host_type(Host, Fun) ->
@@ -207,6 +194,10 @@ with_host_type(Host, Fun) ->
         {error, not_found} ->
             {error, pretty_format_command_error(host_unknown)}
     end.
+
+-spec cleanup_expired(Host :: binary()) -> non_neg_integer() | {error, iodata()}.
+cleanup_expired(Host) ->
+    ?with_host_type(try_db_call(HostType, cleanup_expired, [Host])).
 
 -spec delete_invite_by_token(binary(), binary()) -> ok | {error, iodata()}.
 delete_invite_by_token(Host, Token) ->
@@ -220,14 +211,15 @@ expire_invites(Host, User) ->
 expire_invite_by_token(Host, Token) ->
     ?with_host_type(try_db_call(HostType, expire_invite_by_token, [Host, Token])).
 
--spec generate_invite(binary(), binary()) -> invite_token() | {error, any()}.
+-spec generate_invite(binary(), binary()) -> invite_token() | {error, iodata()}.
 generate_invite(Host, User) ->
     ?with_host_type(create_account_invite(HostType, {<<>>, Host}, User, false)).
 
--spec generate_reset_token(binary(), binary()) -> invite_token() | {error, any()}.
+-spec generate_reset_token(binary(), binary()) -> invite_token() | {error, iodata()}.
 generate_reset_token(Host, User) ->
     ?with_host_type(create_reset_token(HostType, User, Host)).
 
+-spec list_invites(Host :: binary()) -> [invite_token()] | {error, iodata()}.
 list_invites(Host) ->
     ?with_host_type(try_db_call(HostType, list_invites, [Host])).
 
