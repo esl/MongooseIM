@@ -71,6 +71,7 @@
 {suites, "tests", mod_blocking_SUITE}.
 {suites, "tests", mod_broadcast_SUITE}.
 {suites, "tests", mod_event_pusher_http_SUITE}.
+{suites, "tests", mod_filter_SUITE}.
 {suites, "tests", mod_http_upload_SUITE}.
 {suites, "tests", mod_ping_SUITE}.
 {suites, "tests", mod_stanzaid_SUITE}.
