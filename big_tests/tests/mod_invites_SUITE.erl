@@ -18,6 +18,10 @@
 -import(domain_helper, [host_type/0, domain/0]).
 -import(config_parser_helper, [default_mod_config/1, mod_config/2]).
 -import(distributed_helper, [mim/0, require_rpc_nodes/1, rpc/4]).
+-import(invites_helper, [create_account_invite/1,
+                         create_account_invite/3,
+                         create_reset_token/2,
+                         create_roster_invite/1]).
 
 -define(match(Guard, Expr), ?assertMatch(Guard, Expr)).
 -define(MAX_INVITES, 5).
@@ -691,25 +695,6 @@ stream_start(Server, From) ->
                              <<"xml:lang">> => <<"en">>,
                              <<"xmlns">> => <<"jabber:client">>,
                              <<"xmlns:stream">> => <<"http://etherx.jabber.org/streams">>}}.
-
-% elp:ignore W0008 (unreachable_test)
-create_account_invite({_User, _Host} = Inviter) ->
-    create_account_invite(Inviter, <<>>, false);
-create_account_invite(Host) ->
-    create_account_invite({<<>>, Host}, <<>>, false).
-
-create_account_invite(Inviter, AccountName, Subscribe) ->
-    HostType = domain_helper:host_type(),
-    rpc(mim(), mod_invites, create_account_invite, [HostType, Inviter, AccountName, Subscribe]).
-
-% elp:ignore W0008 (unreachable_test)
-create_roster_invite(Inviter) ->
-    HostType = domain_helper:host_type(),
-    rpc(mim(), mod_invites, create_roster_invite, [HostType, Inviter]).
-
-create_reset_token(Server, User) ->
-    HostType = domain_helper:host_type(),
-    rpc(mim(), mod_invites, create_reset_token, [HostType, User, Server]).
 
 format_invite(Host, Invite) ->
     rpc(mim(), mod_invites, format_invite, [Host, Invite]).
