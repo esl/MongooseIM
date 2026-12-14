@@ -1,36 +1,37 @@
 """
 Allow admin to manage invites.
 """
-type InvitesAdminMutation @use(modules: ["mod_invites"]) @protected{
-  "Generate Account Creation Invite for given XMPP hostname"
-  generateInvite(host: DomainName!, username: String): Invite
-    @protected(type: DOMAIN, args: ["host"]) @use(args: ["host"])
+type InvitesAdminMutation @protected @use(modules: ["mod_invites"]) {
+  "Generate Account Creation Invite for given domain."
+  generateInvite(domain: DomainName!, username: String): Invite
+    @protected(type: DOMAIN, args: ["domain"]) @use(args: ["domain"])
 
-  "Cleanup all expired tokens accross all hosts. Be careful since this will affect traceability and reset all acccounts max invites settings"
-  cleanupExpired: Int
-    @protected(type: GLOBAL) @use
+  "Cleanup all expired tokens for given domain. Be careful since this will affect traceability and reset max_invites settings."
+  cleanupExpired(domain: DomainName!): Int
+    @protected(type: DOMAIN, args: ["domain"]) @use(args: ["domain"])
 
   "Delete an invite using the associated token."
-  deleteInviteByToken(host: DomainName!, token: String!): String
-    @protected(type: DOMAIN, args: ["host"]) @use(args: ["host"])
+  deleteInviteByToken(domain: DomainName!, token: String!): Boolean
+    @protected(type: DOMAIN, args: ["domain"]) @use(args: ["domain"])
 
-  "Expire all tokens for a given user, this way they can't be used anymore."
-  expireInvites(host: DomainName!, username: String!): Int
-    @protected(type: DOMAIN, args: ["host"]) @use(args: ["host"])
+  "Expire all tokens for a given user account, this way they can't be used anymore."
+  expireInvites(domain: DomainName!, username: String!): Int
+    @protected(type: DOMAIN, args: ["domain"]) @use(args: ["domain"])
 
   "Expire a specific invite by associated token."
-  expireInviteByToken(host: DomainName!, token: String!): String
-    @protected(type: DOMAIN, args: ["host"]) @use(args: ["host"])
+  expireInviteByToken(domain: DomainName!, token: String!): Boolean
+    @protected(type: DOMAIN, args: ["domain"]) @use(args: ["domain"])
 
-  "Generate a reset token for a useraccount, it can be used to reset a lost password."
-  generateResetToken(host: DomainName!, username: String!): Invite
-    @protected(type: DOMAIN, args: ["host"]) @use(args: ["host"])
+  "Generate a reset token for a user account, it can be used to reset a lost password."
+  generateResetToken(domain: DomainName!, username: String!): Invite
+    @protected(type: DOMAIN, args: ["domain"]) @use(args: ["domain"])
 }
 
 """
 Allow admin to retrieve information about invites.
 """
 type InvitesAdminQuery @protected @use(modules: ["mod_invites"]){
-  listInvites(host: DomainName!): [Invite!]
-    @protected(type: DOMAIN, args: ["host"]) @use(args: ["host"])
+  "List all invites for a given domain."
+  listInvites(domain: DomainName!): [Invite!]
+    @protected(type: DOMAIN, args: ["domain"]) @use(args: ["domain"])
 }
