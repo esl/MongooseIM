@@ -192,7 +192,7 @@ with_host_type(Host, Fun) ->
         pretty_format_command_result(Result)
     else
         {error, not_found} ->
-            {error, pretty_format_command_error(host_unknown)}
+            {error, {<<"domain_not_found">>, pretty_format_command_error(host_unknown)}}
     end.
 
 -spec cleanup_expired(Host :: binary()) -> non_neg_integer() | {error, iodata()}.
@@ -794,7 +794,7 @@ reset_token(HostType, User, Host) ->
                   Host,
                   mongoose_domain_api:get_domains_by_host_type(HostType))
             orelse {error, host_unknown},
-        true ?= ejabberd_auth:does_stored_user_exist(Host, jid:make_bare(User, Host)) orelse {error, user_not_exists},
+        true ?= ejabberd_auth:does_stored_user_exist(HostType, jid:make_bare(User, Host)) orelse {error, user_not_found},
         set_token_expires(#invite_token{token =
                                             p1_rand:get_alphanum_string(?DEFAULT_TOKEN_LENGTH),
                                         inviter = {<<>>, Host},
@@ -1002,11 +1002,18 @@ get_pars_token(Xmlel) ->
 
 -spec pretty_format_command_result({error, atom()} | {ok, term() | term()}) -> {error, iodata()} | term().
 pretty_format_command_result({error, Error}) ->
-    {error, pretty_format_command_error(Error)};
+    {error, {to_error(Error), pretty_format_command_error(Error)}};
 pretty_format_command_result({ok, Result}) ->
     Result;
 pretty_format_command_result(Result) ->
     Result.
+
+to_error({module_not_loaded, _, _}) ->
+    <<"host_unknown">>;
+to_error(Tuple) when is_tuple(Tuple), is_atom(element(1, Tuple)) ->
+    atom_to_binary(element(1, Tuple));
+to_error(Atom) when is_atom(Atom) ->
+    atom_to_binary(Atom).
 
 pretty_format_command_error({module_not_loaded, ?MODULE, Host}) ->
      lists:flatten(
@@ -1017,7 +1024,7 @@ pretty_format_command_error(not_found) ->
     "Token not found";
 pretty_format_command_error(user_exists) ->
     "Username already taken";
-pretty_format_command_error(user_not_exists) ->
+pretty_format_command_error(user_not_found) ->
     "User does not exist";
 pretty_format_command_error(reserved) ->
     "Username is reserved";

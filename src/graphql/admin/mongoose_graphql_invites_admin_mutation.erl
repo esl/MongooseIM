@@ -23,35 +23,37 @@ execute(_Ctx, _Obj, <<"expireInviteByToken">>, Args) ->
 execute(_Ctx, _Obj, <<"generateResetToken">>, Args) ->
     generate_reset_token(Args).
 
-cleanup_expired(#{<<"host">> := Host} = Args) ->
-    handle_cmd_result(mod_invites:cleanup_expired(Host), Args).
+cleanup_expired(#{<<"domain">> := Domain} = Args) ->
+    handle_cmd_result(mod_invites:cleanup_expired(Domain), Args).
 
-delete_invite_by_token(#{<<"host">> := Host, <<"token">> := Token} = Args) ->
-    handle_cmd_result(mod_invites:delete_invite_by_token(Host, Token), Args).
+delete_invite_by_token(#{<<"domain">> := Domain, <<"token">> := Token} = Args) ->
+    handle_cmd_result(mod_invites:delete_invite_by_token(Domain, Token), Args).
 
-expire_invites(#{<<"host">> := Host, <<"username">> := Username} = Args) ->
-    handle_cmd_result(mod_invites:expire_invites(Host, Username), Args).
+expire_invites(#{<<"domain">> := Domain, <<"username">> := Username} = Args) ->
+    handle_cmd_result(mod_invites:expire_invites(Domain, Username), Args).
 
-expire_invite_by_token(#{<<"host">> := Host, <<"token">> := Token} = Args) ->
-    handle_cmd_result(mod_invites:expire_invite_by_token(Host, Token), Args).
+expire_invite_by_token(#{<<"domain">> := Domain, <<"token">> := Token} = Args) ->
+    handle_cmd_result(mod_invites:expire_invite_by_token(Domain, Token), Args).
 
 -spec generate_invite(map()) -> {ok, map()} | {error, resolver_error()}.
-generate_invite(#{<<"host">> := Host, <<"username">> := Username0} = Args) ->
+generate_invite(#{<<"domain">> := Domain, <<"username">> := Username0} = Args) ->
     Username = null_to_bin(Username0),
-    handle_invite_result(mod_invites:generate_invite(Host, Username), Args).
+    handle_invite_result(mod_invites:generate_invite(Domain, Username), Args).
 
-generate_reset_token(#{<<"host">> := Host, <<"username">> := Username} = Args) ->
-    handle_invite_result(mod_invites:generate_reset_token(Host, Username), Args).
+generate_reset_token(#{<<"domain">> := Domain, <<"username">> := Username} = Args) ->
+    handle_invite_result(mod_invites:generate_reset_token(Domain, Username), Args).
 
 null_to_bin(null) -> <<>>;
 null_to_bin(Bin) when is_binary(Bin) -> Bin.
 
-handle_cmd_result({error, _} = Error, Context) ->
+handle_cmd_result({error, Error}, Context) ->
     make_error(Error, Context);
+handle_cmd_result(ok, _) ->
+    {ok, true};
 handle_cmd_result(Result, _) ->
     {ok, Result}.
 
-handle_invite_result({error, _} = Error, Context) ->
+handle_invite_result({error, Error}, Context) ->
     make_error(Error, Context);
-handle_invite_result(Invite, #{<<"host">> := Host}) ->
-    {ok, mod_invites:format_invite(Host, Invite)}.
+handle_invite_result(Invite, #{<<"domain">> := Domain}) ->
+    {ok, mod_invites:format_invite(Domain, Invite)}.

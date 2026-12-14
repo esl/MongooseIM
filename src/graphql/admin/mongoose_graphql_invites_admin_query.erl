@@ -13,12 +13,12 @@ execute(_Ctx, _Obj, <<"listInvites">>, Args) ->
     list_invites(Args).
 
 -spec list_invites(map()) -> {ok, [map()]} | {error, resolver_error()}.
-list_invites(#{<<"host">> := Host}) ->
-    case mod_invites:list_invites(Host) of
-        {error, _} = Error ->
-            make_error(Error, #{host => Host});
+list_invites(#{<<"domain">> := Domain}) ->
+    case mod_invites:list_invites(Domain) of
+        {error, Error} ->
+            make_error(Error, #{domain => Domain});
         Invites ->
-            {ok, [{ok, mod_invites:format_invite(Host, Invite)} || Invite <- sort(Invites)]}
+            {ok, [{ok, mod_invites:format_invite(Domain, Invite)} || Invite <- sort(Invites)]}
     end.
 
 sort(Invites) ->
