@@ -108,6 +108,7 @@ init_per_group(create_account_allowed, Config) ->
                                    #{access => admin}),
     dynamic_modules:ensure_modules(domain_helper:host_type(), [{mod_invites, ModInvitesConfig},
                                                                {mod_register, ModRegisterConfig}]),
+    rpc(mim(), mod_invites_db_backend, clear_all, [domain_helper:host_type()]),
     [{create_account_allowed, true} | Config];
 init_per_group(create_account_not_allowed, Config) ->
     ModInvitesConfig = default_mod_invites_config(),
@@ -115,6 +116,7 @@ init_per_group(create_account_not_allowed, Config) ->
                                    #{access => admin}),
     dynamic_modules:ensure_modules(domain_helper:host_type(), [{mod_invites, ModInvitesConfig},
                                                                {mod_register, ModRegisterConfig}]),
+    rpc(mim(), mod_invites_db_backend, clear_all, [domain_helper:host_type()]),
     [{create_account_allowed, false} | Config].
 
 end_per_group(_Group, Config) ->

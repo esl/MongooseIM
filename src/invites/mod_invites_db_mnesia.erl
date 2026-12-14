@@ -32,6 +32,9 @@
          expire_tokens/2, get_invite/2, get_invites_t/2, get_invite_by_invitee_t/2,
          is_reserved_t/3, is_token_valid/3, list_invites/1, remove_user/2, set_invitee/5, transaction/2]).
 
+-export([clear_all/1]).
+-ignore_xref([clear_all/1]).
+
 -include("mod_invites.hrl").
 
 %%====================================================================
@@ -201,6 +204,11 @@ set_invitee(F, _Host, Token, Invitee, AccountName) ->
         end,
     {atomic, Res} = mnesia:transaction(Transaction),
     Res.
+
+-spec clear_all(mongooseim:host_type()) -> ok.
+clear_all(_HostType) ->
+    mnesia:clear_table(invite_token),
+    ok.
 
 transaction(_Host, Fun) ->
     mnesia:transaction(Fun).

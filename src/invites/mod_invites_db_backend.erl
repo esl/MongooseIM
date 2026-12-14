@@ -13,6 +13,9 @@
 
 -export([start/2, stop/1]).
 
+-export([clear_all/1]).
+-ignore_xref([clear_all/1]).
+
 -callback start(mongooseim:host_type(), gen_mod:module_opts()) -> ok.
 
 -callback stop(mongooseim:host_type()) -> ok.
@@ -28,3 +31,7 @@ start(HostType, Opts) ->
 stop(HostType) ->
     Args = [HostType],
     mongoose_backend:call(HostType, ?MAIN_MODULE, ?FUNCTION_NAME, Args).
+
+-spec clear_all(mongooseim:host_type()) -> ok.
+clear_all(HostType) ->
+    mongoose_backend:call(HostType, ?MAIN_MODULE, ?FUNCTION_NAME, [HostType]).

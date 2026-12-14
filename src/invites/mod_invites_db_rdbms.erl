@@ -43,6 +43,9 @@
         , transaction/2
         ]).
 
+-export([clear_all/1]).
+-ignore_xref([clear_all/1]).
+
 -import(mongoose_rdbms, [prepare/4, execute_successfully/3, sql_transaction/2]).
 
 -define(SELECT_INVITE(Where),
@@ -93,6 +96,7 @@ prepare_queries(_HostType) ->
            <<"UPDATE invites SET invitee = ?, account_name ="
              " CASE WHEN ? = '' THEN account_name ELSE ? END"
              " WHERE host = ? AND token = ? AND invitee = '' AND (type != 'R' OR account_name = '' OR ? = '')">>),
+    prepare(invites_clear_all, invites, [], <<"DELETE FROM invites">>),
     ok.
 
 cleanup_expired(Host) ->
@@ -185,6 +189,11 @@ set_invitee(Fun, Host, Token, Invitee, AccountName) ->
         {atomic, Res} -> Res;
         {aborted, {badmatch, {error, _R} = Error }} -> Error
     end.
+
+-spec clear_all(mongooseim:host_type()) -> ok.
+clear_all(HostType) ->
+    {updated, _} = execute_successfully(HostType, invites_clear_all, []),
+    ok.
 
 transaction(Host, Fun) ->
     sql_transaction(Host, Fun).
