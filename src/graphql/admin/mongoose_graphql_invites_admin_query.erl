@@ -14,7 +14,7 @@ execute(_Ctx, _Obj, <<"listInvites">>, Args) ->
 
 -spec list_invites(map()) -> {ok, [map()]} | {error, resolver_error()}.
 list_invites(#{<<"domain">> := Domain}) ->
-    case mod_invites:list_invites(Domain) of
+    case mod_invites_api:list_invites(Domain) of
         {error, Error} ->
             make_error(Error, #{domain => Domain});
         Invites ->

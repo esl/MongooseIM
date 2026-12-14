@@ -45,13 +45,6 @@
 -export([disco_local_identity/3, disco_local_features/3, disco_local_items/3]).
 
 %% commands
--export([cleanup_expired/1,
-         delete_invite_by_token/2,
-         expire_invite_by_token/2,
-         expire_invites/2,
-         generate_invite/2,
-         generate_reset_token/2,
-         list_invites/1]).
 
 %% helpers
 -export([create_account_allowed/2,
@@ -62,10 +55,10 @@
          is_expired/1,
          is_reserved/4,
          is_token_valid/3,
-         pretty_format_command_result/1,
          roster_add/4,
          set_invitee/6,
-         transaction/2]).
+         transaction/2,
+         try_db_call/3]).
 
 %% exported for testing
 -export([create_account_invite/4,
@@ -179,72 +172,6 @@ start(HostType, Opts) ->
 stop(HostType) ->
     mod_invites_db_backend:stop(HostType),
     ok.
-
-%%--------------------------------------------------------------------
-%%| ejabberd command callbacks
-
--define(with_host_type(BLOCK), with_host_type(Host, fun(HostType) -> BLOCK end)).
-
-with_host_type(Host, Fun) ->
-    maybe
-        {ok, HostType} ?= mongoose_domain_api:get_host_type(Host),
-        Result = Fun(HostType),
-        pretty_format_command_result(Result)
-    else
-        {error, not_found} ->
-            {error, {<<"domain_not_found">>, pretty_format_command_error(host_unknown)}}
-    end.
-
--spec cleanup_expired(Host :: binary()) -> non_neg_integer() | {error, iodata()}.
-cleanup_expired(Host) ->
-    ?with_host_type(try_db_call(HostType, cleanup_expired, [Host])).
-
--spec delete_invite_by_token(binary(), binary()) -> ok | {error, iodata()}.
-delete_invite_by_token(Host, Token) ->
-    ?with_host_type(try_db_call(HostType, delete_invite_by_token, [Host, Token])).
-
--spec expire_invites(binary(), binary()) -> non_neg_integer().
-expire_invites(Host, User) ->
-    ?with_host_type(try_db_call(HostType, expire_tokens, [User, Host])).
-
--spec expire_invite_by_token(binary(), binary()) -> ok | {error, iodata()}.
-expire_invite_by_token(Host, Token) ->
-    ?with_host_type(try_db_call(HostType, expire_invite_by_token, [Host, Token])).
-
--spec generate_invite(binary(), binary()) -> invite_token() | {error, iodata()}.
-generate_invite(Host, User) ->
-    ?with_host_type(create_account_invite(HostType, {<<>>, Host}, User, false)).
-
--spec generate_reset_token(binary(), binary()) -> invite_token() | {error, iodata()}.
-generate_reset_token(Host, User) ->
-    ?with_host_type(create_reset_token(HostType, User, Host)).
-
--spec list_invites(Host :: binary()) -> [invite_token()] | {error, iodata()}.
-list_invites(Host) ->
-    ?with_host_type(try_db_call(HostType, list_invites, [Host])).
-
-format_invite(Host,
-              #invite_token{token = Token,
-                            inviter = Inviter = {InviteUser, InviteServer},
-                            invitee = Invitee,
-                            created_at = CreatedAt,
-                            expires = Expires,
-                            type = Type,
-                            account_name = AccountName} =
-                  Invite) ->
-    {ok, HostType} = mongoose_domain_api:get_host_type(Host),
-    #{<<"token">> => Token,
-      <<"valid">> => is_token_valid(HostType, Token, Inviter),
-      <<"created_at">> => encode_datetime(CreatedAt),
-      <<"expires">> => encode_datetime(Expires),
-      <<"type">> => Type,
-      <<"inviter">> => jid:to_binary(jid:make_bare(InviteUser, InviteServer)),
-      <<"invitee">> => Invitee,
-      <<"account_name">> => AccountName,
-      <<"token_uri">> => token_uri(HostType, Invite),
-      <<"landing_page">> => landing_page(HostType, Host, Invite)
-     }.
-
 %%--------------------------------------------------------------------
 %%| hooks and callbacks
 
@@ -1000,35 +927,26 @@ route_presence(#jid{lserver = LFromServer} = FromJid, ToJid, Type) ->
 get_pars_token(Xmlel) ->
     exml_query:path(Xmlel, [{element_with_ns, <<"preauth">>, ?NS_PARS}, {attr, <<"token">>}], undefined).
 
--spec pretty_format_command_result({error, atom()} | {ok, term() | term()}) -> {error, iodata()} | term().
-pretty_format_command_result({error, Error}) ->
-    {error, {to_error(Error), pretty_format_command_error(Error)}};
-pretty_format_command_result({ok, Result}) ->
-    Result;
-pretty_format_command_result(Result) ->
-    Result.
 
-to_error({module_not_loaded, _, _}) ->
-    <<"host_unknown">>;
-to_error(Tuple) when is_tuple(Tuple), is_atom(element(1, Tuple)) ->
-    atom_to_binary(element(1, Tuple));
-to_error(Atom) when is_atom(Atom) ->
-    atom_to_binary(Atom).
 
-pretty_format_command_error({module_not_loaded, ?MODULE, Host}) ->
-     lists:flatten(
-         io_lib:format("Virtual host not known: ~s", [binary_to_list(Host)]));
-pretty_format_command_error(host_unknown) ->
-    "Virtual host not known";
-pretty_format_command_error(not_found) ->
-    "Token not found";
-pretty_format_command_error(user_exists) ->
-    "Username already taken";
-pretty_format_command_error(user_not_found) ->
-    "User does not exist";
-pretty_format_command_error(reserved) ->
-    "Username is reserved";
-pretty_format_command_error(account_name_invalid) ->
-    "Username is invalid";
-pretty_format_command_error(Reason) ->
-    lists:flatten(io_lib:format("command failed with reason: ~p", [Reason])).
+format_invite(Host,
+              #invite_token{token = Token,
+                            inviter = Inviter = {InviteUser, InviteServer},
+                            invitee = Invitee,
+                            created_at = CreatedAt,
+                            expires = Expires,
+                            type = Type,
+                            account_name = AccountName} =
+                  Invite) ->
+    {ok, HostType} = mongoose_domain_api:get_host_type(Host),
+    #{<<"token">> => Token,
+      <<"valid">> => is_token_valid(HostType, Token, Inviter),
+      <<"created_at">> => encode_datetime(CreatedAt),
+      <<"expires">> => encode_datetime(Expires),
+      <<"type">> => Type,
+      <<"inviter">> => jid:to_binary(jid:make_bare(InviteUser, InviteServer)),
+      <<"invitee">> => Invitee,
+      <<"account_name">> => AccountName,
+      <<"token_uri">> => token_uri(HostType, Invite),
+      <<"landing_page">> => landing_page(HostType, Host, Invite)
+     }.

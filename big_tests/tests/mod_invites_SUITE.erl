@@ -704,7 +704,7 @@ unregister_user(Username, Server) ->
 
 delete_tokens(Server, Tokens) ->
     lists:foreach(fun(Token) ->
-                          rpc(mim(), mod_invites, delete_invite_by_token, [Server, Token])
+                          rpc(mim(), mod_invites_api, delete_invite_by_token, [Server, Token])
                   end, Tokens).
 
 fresh_client_with_stream(Config, UsernameOrResourceSpec) ->
