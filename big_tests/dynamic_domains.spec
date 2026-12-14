@@ -59,6 +59,7 @@
 {suites, "tests", graphql_external_services_SUITE}.
 {suites, "tests", graphql_metric_SUITE}.
 {suites, "tests", graphql_blocklist_SUITE}.
+{suites, "tests", graphql_invites_SUITE}.
 {suites, "tests", inbox_SUITE}.
 {suites, "tests", inbox_extensions_SUITE}.
 {suites, "tests", login_SUITE}.
@@ -117,6 +118,7 @@
 {suites, "tests", cets_disco_SUITE}.
 {suites, "tests", start_node_id_SUITE}.
 {suites, "tests", tr_util_SUITE}.
+{suites, "tests", mod_invites_SUITE}.
 
 %% the below suites restart MIM nodes, so they were moved to the end
 %% to minimise impact on other tests
