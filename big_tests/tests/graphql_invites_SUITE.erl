@@ -150,7 +150,7 @@ end_per_testcase(TestCase, Config) ->
 % elp:ignore W0008 (unreachable_test)
 get_backend(Module) ->
     % elp:ignore W0023 (atoms_exhaustion)
-    list_to_atom(atom_to_list(Module) ++ "_db_backend").
+    list_to_atom(atom_to_list(Module) ++ "_backend").
 
 %% Tests
 

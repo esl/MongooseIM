@@ -9,10 +9,6 @@
          generate_reset_token/2,
          list_invites/1]).
 
--import(mod_invites, [try_db_call/3]).
-
--include("mod_invites.hrl").
-
 -type cmd_error() :: {error, {atom(), iodata()}}.
 
 -define(with_host_type(BLOCK), with_host_type(Domain, fun(HostType) -> BLOCK end)).
@@ -29,19 +25,19 @@ with_host_type(Domain, Fun) ->
 
 -spec cleanup_expired(Domain :: binary()) -> non_neg_integer() | cmd_error().
 cleanup_expired(Domain) ->
-    ?with_host_type(try_db_call(HostType, cleanup_expired, [Domain])).
+    ?with_host_type(mod_invites_backend:cleanup_expired(HostType, Domain)).
 
 -spec delete_invite_by_token(binary(), binary()) -> ok | cmd_error().
 delete_invite_by_token(Domain, Token) ->
-    ?with_host_type(try_db_call(HostType, delete_invite_by_token, [Domain, Token])).
+    ?with_host_type(mod_invites_backend:delete_invite_by_token(HostType, Domain, Token)).
 
 -spec expire_invites(binary(), binary()) -> non_neg_integer() | cmd_error().
 expire_invites(Domain, User) ->
-    ?with_host_type(try_db_call(HostType, expire_tokens, [Domain, User])).
+    ?with_host_type(mod_invites_backend:expire_tokens(HostType, Domain, User)).
 
 -spec expire_invite_by_token(binary(), binary()) -> ok | cmd_error().
 expire_invite_by_token(Domain, Token) ->
-    ?with_host_type(try_db_call(HostType, expire_invite_by_token, [Domain, Token])).
+    ?with_host_type(mod_invites_backend:expire_invite_by_token(HostType, Domain, Token)).
 
 -spec generate_invite(binary(), binary()) -> mod_invites:invite_token() | cmd_error().
 generate_invite(Domain, User) ->
@@ -53,7 +49,7 @@ generate_reset_token(Domain, User) ->
 
 -spec list_invites(Domain :: binary()) -> [mod_invites:invite_token()] | cmd_error().
 list_invites(Domain) ->
-    ?with_host_type(mod_invites:try_db_call(HostType, list_invites, [Domain])).
+    ?with_host_type(mod_invites_backend:list_invites(HostType, Domain)).
 
 -spec pretty_format_command_result({error, atom()} | {ok, term() | term()}) -> cmd_error() | term().
 pretty_format_command_result({error, Error}) ->

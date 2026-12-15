@@ -57,8 +57,7 @@
          is_token_valid/3,
          roster_add/4,
          set_invitee/6,
-         transaction/2,
-         try_db_call/3]).
+         transaction/2]).
 
 %% exported for testing
 -export([create_account_invite/4,
@@ -101,7 +100,7 @@ config_spec() ->
        items = #{<<"access_create_account">> => #option{type = atom,
                                                          validate = access_rule},
                  <<"backend">> => #option{type = atom,
-                                          validate = {module, mod_invites_db}},
+                                          validate = {enum, [mnesia, rdbms]}},
                  <<"landing_page">> => #option{type = binary},
                  <<"max_invites">> => #option{type = int_or_infinity,
                                               validate = positive},
@@ -112,7 +111,7 @@ config_spec() ->
                  <<"webchat_url">> => #option{type = binary}
                 },
        defaults = #{<<"access_create_account">> => none,
-                    <<"backend">> => mnesia,
+                    <<"backend">> => rdbms,
                     <<"landing_page">> => <<"none">>,
                     <<"max_invites">> => ?DEFAULT_MAX_INVITES,
                     <<"template_dir">> => filename:join([code:priv_dir(mongooseim), ?MODULE, <<>>]),
@@ -143,17 +142,17 @@ hooks(HostType) ->
     ].
 
 start(HostType, Opts) ->
-    mod_invites_db_backend:start(HostType, Opts),
+    mod_invites_backend:start(HostType, Opts),
     ok.
 
 stop(HostType) ->
-    mod_invites_db_backend:stop(HostType),
+    mod_invites_backend:stop(HostType),
     ok.
 %%--------------------------------------------------------------------
 %%| hooks and callbacks
 
 remove_user(Acc, #{jid := #jid{luser = LUser, lserver = LServer} = Jid}, #{host_type := HostType}) ->
-    case try_db_call(HostType, remove_user, [LUser, LServer]) of
+    case mod_invites_backend:remove_user(HostType, LServer, LUser) of
         {error, Reason} ->
             ?LOG_ERROR(#{what => mod_invites_remove_user_failed,
                          reason => Reason, acc => Acc, jid => Jid}),
@@ -421,10 +420,10 @@ user_send_xmlel(Acc, Params, Extras) ->
 %%--------------------------------------------------------------------
 %%| helpers
 get_invite(HostType, Host, Token) ->
-    db_call(HostType, get_invite, [Host, Token]).
+    mod_invites_backend:get_invite(HostType, Host, Token).
 
 get_invites_t(HostType, Inviter) ->
-    db_call(HostType, get_invites_t, [Inviter]).
+    mod_invites_backend:get_invites_t(HostType, Inviter).
 
 is_expired(#invite_token{expires = Expires}) ->
     Now = erlang:timestamp(),
@@ -441,13 +440,13 @@ is_reserved(HostType, Host, Token, AccountName) ->
     end.
 
 is_reserved_t(HostType, Host, Token, AccountName) ->
-    db_call(HostType, is_reserved_t, [Host, Token, AccountName]).
+    mod_invites_backend:is_reserved_t(HostType, Host, Token, AccountName).
 
 -spec is_token_valid(binary(), binary(), {binary(), binary()} | binary()) -> boolean().
 is_token_valid(HostType, Token, Host) when is_binary(Host) ->
     is_token_valid(HostType, Token, {<<>>, Host});
 is_token_valid(HostType, Token, Inviter) ->
-    db_call(HostType, is_token_valid, [Token, Inviter]).
+    mod_invites_backend:is_token_valid(HostType, Token, Inviter).
 
 set_invitee(HostType, Host, Token, #jid{} = InviteeJid) ->
     set_invitee(HostType,
@@ -465,7 +464,7 @@ set_invitee(HostType, Host, Token, Invitee, AccountName) ->
           ok | {error, term()}.
 set_invitee(HostType, F, Host, Token, Invitee, AccountName) ->
     %% This invalidates the invite token if Invitee isn't empty
-    db_call(HostType, set_invitee, [F, Host, Token, Invitee, AccountName]).
+    mod_invites_backend:set_invitee(HostType, F, Host, Token, Invitee, AccountName).
 
 create_roster_invite(HostType, Inviter) ->
     create_invite(HostType, roster_only, Inviter, <<>>).
@@ -482,7 +481,7 @@ create_invite(HostType, Type, Inviter, AccountName) ->
 create_invite_t(HostType, Type, Inviter, AccountName) ->
     try invite_token_t(HostType, Type, Inviter, AccountName) of
         Invite ->
-            db_call(HostType, create_invite_t, [Invite])
+            mod_invites_backend:create_invite_t(HostType, Invite)
     catch
         _:({error, _Reason} = Error) ->
             Error;
@@ -619,7 +618,7 @@ find_invites_tree_root_t(HostType, Now, Host, Invitee, Lvl) ->
 get_invite_by_invitee_t(_HostType, {<<>>, _Server}) ->
     {error, not_found};
 get_invite_by_invitee_t(HostType, {User, Server}) ->
-    db_call(HostType, get_invite_by_invitee_t, [{User, Server}]).
+    mod_invites_backend:get_invite_by_invitee_t(HostType, {User, Server}).
 
 maybe_block_speedy_goat(Now, CreatedAt, Lvl) when Lvl == ?SPEEDY_GOAT_LEVELS ->
     Then = calendar:datetime_to_gregorian_seconds(CreatedAt),
@@ -688,7 +687,7 @@ invite_token_t(HostType, Type, {_User, Host} = Inviter, AccountName0) ->
 create_reset_token(HostType, User, Host) ->
     maybe
         (#invite_token{} = ResetToken) ?= reset_token(HostType, User, Host),
-        F = fun() -> db_call(HostType, create_invite_t, [ResetToken]) end,
+        F = fun() -> mod_invites_backend:create_invite_t(HostType, ResetToken) end,
         transaction(HostType, F)
     end.
 
@@ -739,37 +738,8 @@ maybe_add_ibr_allowed(HostType, Jid) ->
 landing_page(_HostType, _Host, _Invite) ->
     <<>>.
 
--spec db_call(binary(), atom(), [any()]) -> any().
-db_call(HostType, Fun, Args) ->
-    try
-        mongoose_backend:call(HostType, mod_invites_db, Fun, [HostType | Args])
-    catch
-        _:badarg ->
-            throw({error, host_unknown})
-    end.
-
-%% father forgive me
-lift({error, _R} = E) ->
-    E;
-lift({ok, _V} = R) ->
-    R;
-lift(Res) ->
-    {ok, Res}.
-
--spec try_db_call(HostType :: binary(), Fun :: atom(), Args :: [any()]) ->
-                     {ok, any()} | {error, any()}.
-try_db_call(HostType, Fun, Args) ->
-    try
-        lift(db_call(HostType, Fun, Args))
-    catch
-        _:({error, _Reason} = Error) ->
-            Error;
-        error:Error ->
-            {error, Error}
-    end.
-
 transaction(HostType, F) ->
-    try db_call(HostType, transaction, [F]) of
+    try mod_invites_backend:transaction(HostType, F) of
         {atomic, Result} ->
             Result;
         {aborted, Reason} ->

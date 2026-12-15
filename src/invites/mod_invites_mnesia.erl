@@ -1,5 +1,5 @@
 %%%----------------------------------------------------------------------
-%%% File    : mod_invites_db_mnesia.erl
+%%% File    : mod_invites_mnesia.erl
 %%% Author  : Stefan Strigler <stefan@strigler.de>
 %%% Created : Mon Sep 15 2025 by Stefan Strigler <stefan@strigler.de>
 %%%
@@ -19,11 +19,11 @@
 %%% 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 %%%
 %%%----------------------------------------------------------------------
--module(mod_invites_db_mnesia).
+-module(mod_invites_mnesia).
 
 -author('stefan@strigler.de').
 
--behaviour(mod_invites_db_backend).
+-behaviour(mod_invites_backend).
 
 -export([start/2, stop/1]).
 
@@ -168,7 +168,7 @@ is_token_valid(_HostType, Token, Scope) ->
 list_invites(_HostType, Domain) ->
     mnesia:dirty_match_object(#invite_token{inviter = {'_', Domain}, _ = '_'}).
 
-remove_user(_HostType, User, Domain) ->
+remove_user(_HostType, Domain, User) ->
     Inviter = {User, Domain},
     [ok = mnesia:dirty_delete(invite_token, Token)
      || #invite_token{token = Token} <- mnesia:dirty_index_read(invite_token, Inviter, #invite_token.inviter)],

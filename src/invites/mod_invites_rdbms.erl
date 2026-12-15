@@ -1,5 +1,5 @@
 %%%----------------------------------------------------------------------
-%%% File    : mod_invites_db_rdbms.erl
+%%% File    : mod_invites_rdbms.erl
 %%% Author  : Stefan Strigler <stefan@strigler.de>
 %%% Created : Mon Jul 20 2026 by Stefan Strigler <stefan@strigler.de>
 %%%
@@ -18,9 +18,9 @@
 %%% 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 %%%
 %%%----------------------------------------------------------------------
--module(mod_invites_db_rdbms).
+-module(mod_invites_rdbms).
 
--behaviour(mod_invites_db_backend).
+-behaviour(mod_invites_backend).
 
 -include("mod_invites.hrl").
 
@@ -159,7 +159,7 @@ is_token_valid(HostType, Token, {User, Domain}) ->
 list_invites(HostType, Domain) ->
     rows_to_invites(exec(HostType, invites_list_invites, [Domain])).
 
-remove_user(HostType, User, Domain) ->
+remove_user(HostType, Domain, User) ->
     {updated, _} = exec(HostType, invites_remove_user, [Domain, User]),
     F = fun() ->
                 get_invite_by_invitee_t(Domain, {User, Domain})
