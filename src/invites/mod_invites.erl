@@ -39,7 +39,7 @@
 
 %% hooks and callbacks
 -export([adhoc_commands/3, user_send_xmlel/3, remove_user/3, remove_domain/3,
-         roster_in_subscription/3, stream_feature_register/3]).
+         roster_in_subscription/3, stream_feature_register/3, get_personal_data/3]).
 
 %% Service Discovery
 -export([disco_local_identity/3, disco_local_features/3, disco_local_items/3]).
@@ -137,6 +137,7 @@ hooks(HostType) ->
     [{remove_user, HostType, fun ?MODULE:remove_user/3, #{}, 50},
      {remove_domain, HostType, fun ?MODULE:remove_domain/3, #{}, 50},
      {anonymous_purge, HostType, fun ?MODULE:remove_user/3, #{}, 50},
+     {get_personal_data, HostType, fun ?MODULE:get_personal_data/3, #{}, 50},
      {adhoc_local_commands, HostType, fun ?MODULE:adhoc_commands/3, #{}, 50},
      {disco_local_items, HostType, fun ?MODULE:disco_local_items/3, #{}, 50},
      {disco_local_features, HostType, fun ?MODULE:disco_local_features/3, #{}, 50},
@@ -155,6 +156,31 @@ start(HostType, Opts) ->
 stop(HostType) ->
     mod_invites_backend:stop(HostType),
     ok.
+
+%%--------------------------------------------------------------------
+%% gdpr callbacks
+%%--------------------------------------------------------------------
+-spec get_personal_data(Acc, Params, Extra) -> {ok, Acc} when
+      Acc :: gdpr:personal_data(),
+      Params :: #{jid := jid:jid()},
+      Extra :: #{host_type := mongooseim:host_type()}.
+get_personal_data(Acc, #{jid := #jid{luser = LUser, lserver = LServer}}, #{host_type := HostType}) ->
+    Invites = mod_invites_backend:transaction(HostType,
+                                              fun() ->
+                                                      mod_invites_backend:get_invites_t(HostType, {LUser, LServer})
+                                              end),
+    Schema = ["token", "type", "invitee", "valid", "created_at"],
+    ProcessedInvites = [gdpr_process_invite(I) || I <- Invites],
+    NewAcc = [{invites, Schema, ProcessedInvites} | Acc],
+    {ok, NewAcc}.
+
+gdpr_process_invite(#invite_token{token = Token,
+                                  type = Type,
+                                  invitee = Invitee,
+                                  created_at = CreatedAt
+                                 } = I) ->
+    {Token, atom_to_binary(Type), Invitee, not is_expired(I) andalso Invitee == <<>>, encode_datetime(CreatedAt)}.
+
 %%--------------------------------------------------------------------
 %%| hooks and callbacks
 
