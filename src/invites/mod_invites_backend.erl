@@ -66,6 +66,7 @@ start(HostType, Opts) ->
                    delete_invite_by_token,
                    expire_invite_by_token,
                    expire_tokens,
+                   remove_domain,
                    remove_user,
                    set_invitee
                   ],

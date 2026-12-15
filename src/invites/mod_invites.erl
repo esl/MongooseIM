@@ -35,7 +35,7 @@
 -behaviour(gen_mod).
 
 %% gen_mod callbacks
--export([start/2, stop/1, hooks/1, config_spec/0, supported_features/0, deps/2]).
+-export([start/2, stop/1, hooks/1, config_spec/0, supported_features/0, instrumentation/1, deps/2]).
 
 %% hooks and callbacks
 -export([adhoc_commands/3, user_send_xmlel/3, remove_user/3,
@@ -126,6 +126,11 @@ deps(_Host, _Opts) ->
 -spec supported_features() -> [atom()].
 supported_features() ->
     [dynamic_domains].
+
+-spec instrumentation(mongooseim:host_type()) -> [mongoose_instrument:spec()].
+instrumentation(HostType) ->
+    [{mod_invites_created, #{host_type => HostType},
+      #{metrics => #{count => spiral}}}].
 
 -spec hooks(mongooseim:host_type()) -> gen_hook:hook_list().
 hooks(HostType) ->
@@ -476,7 +481,9 @@ create_invite(HostType, Type, Inviter, AccountName) ->
 create_invite_t(HostType, Type, Inviter, AccountName) ->
     try invite_token_t(HostType, Type, Inviter, AccountName) of
         Invite ->
-            mod_invites_backend:create_invite_t(HostType, Invite)
+            ok = mod_invites_backend:create_invite_t(HostType, Invite),
+            mongoose_instrument:execute(mod_invites_created, #{host_type => HostType}, #{count => 1}),
+            Invite
     catch
         _:({error, _Reason} = Error) ->
             Error;
@@ -683,7 +690,8 @@ create_reset_token(HostType, User, Host) ->
     maybe
         (#invite_token{} = ResetToken) ?= reset_token(HostType, User, Host),
         F = fun() -> mod_invites_backend:create_invite_t(HostType, ResetToken) end,
-        transaction(HostType, F)
+        ok = transaction(HostType, F),
+        ResetToken
     end.
 
 reset_token(HostType, User, Host) ->

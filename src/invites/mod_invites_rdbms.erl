@@ -115,7 +115,7 @@ create_invite_t(HostType, Invite) ->
     {updated, 1} = execute_successfully(
                      HostType, invites_create_invite,
                      [Token, User, Domain, Type, CreatedAt, Expires, AccountName]),
-    Invite.
+    ok.
 
 delete_invite_by_token(HostType, Domain, Token) ->
     ensure_exists(exec(HostType, invites_delete_invite_by_token, [Domain, Token])).

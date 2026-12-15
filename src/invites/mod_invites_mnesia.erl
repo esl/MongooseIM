@@ -82,8 +82,7 @@ cleanup_expired(_HostType, Domain) ->
                 mnesia:dirty_match_object(#invite_token{inviter = {'_', Domain}, _ = '_'})).
 
 create_invite_t(_HostType, Invite) ->
-    ok = mnesia:write(Invite),
-    Invite.
+    ok = mnesia:write(Invite).
 
 delete_invite_by_token(_HostType, Domain, Token) ->
     case mnesia:dirty_read(invite_token, Token) of
