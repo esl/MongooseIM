@@ -146,12 +146,7 @@ is_token_valid(HostType, Token, {User, Domain}) ->
     Now = calendar:universal_time(),
     case exec(HostType, invites_is_token_valid, [Domain, Token, Now, User, User]) of
         {selected, []} ->
-            case get_invite(HostType, Domain, Token) of
-                {error, not_found} ->
-                    throw(not_found);
-                _ ->
-                    false
-            end;
+            false;
        {selected, _} ->
             true
     end.

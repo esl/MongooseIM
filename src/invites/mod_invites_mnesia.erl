@@ -111,7 +111,7 @@ get_invite(_HostType, Domain, Token) ->
     case mnesia:dirty_read(invite_token, Token) of
         [#invite_token{inviter = {_, Domain}} = Invite] ->
             Invite;
-        [] ->
+        _ ->
             {error, not_found}
     end.
 
@@ -155,10 +155,8 @@ is_token_valid(_HostType, Token, Scope) ->
         [Invite = #invite_token{invitee = <<>>, inviter = {_, Domain} = Inviter}]
             when Scope == Inviter; Scope == {<<>>, Domain} ->
             not mod_invites:is_expired(Invite);
-        [#invite_token{}] ->
-            false;
-        [] ->
-            throw(not_found)
+        _ ->
+            false
     end.
 
 % elp:ignore W0048 (no_dialyzer_attribute)

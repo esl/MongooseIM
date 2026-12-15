@@ -316,21 +316,16 @@ roster_in_subscription(Acc, _, _) ->
     {ok, Acc}.
 
 handle_preauth(HostType, Token, #jid{luser = LUser, lserver = LServer} = To, From) ->
-    try is_token_valid(HostType, Token, {LUser, LServer}) of
-        true ->
-            case set_invitee(HostType, LServer, Token, From) of
-                ok ->
-                    ok = roster_add(HostType, To, From, #{subscription => from, ask => out}),
-                    route_presence(HostType, To, From, <<"subscribed">>),
-                    route_presence(HostType, To, From, <<"subscribe">>),
-                    ok;
-                {error, _} ->
-                    invalid
-            end;
+    maybe
+        true ?= is_token_valid(HostType, Token, {LUser, LServer}),
+        true ?= set_invitee(HostType, LServer, Token, From) =:= ok,
+        ok = roster_add(HostType, To, From, #{subscription => from, ask => out}),
+        route_presence(HostType, To, From, <<"subscribed">>),
+        route_presence(HostType, To, From, <<"subscribe">>),
+        ok
+    else
         false ->
             invalid
-    catch
-        throw:not_found -> invalid
     end.
 
 %%--------------------------------------------------------------------
