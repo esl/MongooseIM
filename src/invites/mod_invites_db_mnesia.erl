@@ -139,11 +139,13 @@ get_invite_by_invitee_t(_HostType, {User, Domain}) ->
 get_invites_t(_HostType, Inviter) ->
     mnesia:index_read(invite_token, Inviter, #invite_token.inviter).
 
-is_reserved_t(_HostType, _Domain, Token, User) ->
-    lists:filter(fun(I) ->
-                    not mod_invites:is_expired(I)
-                    andalso (I#invite_token.token /= Token)
-                    andalso (I#invite_token.invitee == <<>>)
+is_reserved_t(_HostType, Domain, Token, User) ->
+    lists:filter(fun(#invite_token{inviter = {_, IDomain}} = I) when IDomain =:= Domain ->
+                         not mod_invites:is_expired(I)
+                             andalso (I#invite_token.token /= Token)
+                             andalso (I#invite_token.invitee == <<>>);
+                     (_) ->
+                         false
                  end,
                  mnesia:index_read(invite_token, User, #invite_token.account_name))
     =/= [].
