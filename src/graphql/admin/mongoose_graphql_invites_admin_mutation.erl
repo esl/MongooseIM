@@ -56,4 +56,5 @@ handle_cmd_result(Result, _) ->
 handle_invite_result({error, Error}, Context) ->
     make_error(Error, Context);
 handle_invite_result(Invite, #{<<"domain">> := Domain}) ->
-    {ok, mod_invites:format_invite(Domain, Invite)}.
+    {ok, HostType} = mongoose_domain_api:get_domain_host_type(Domain),
+    {ok, mod_invites:format_invite(HostType, Domain, Invite)}.

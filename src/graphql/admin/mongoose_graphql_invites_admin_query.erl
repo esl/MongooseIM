@@ -18,7 +18,8 @@ list_invites(#{<<"domain">> := Domain}) ->
         {error, Error} ->
             make_error(Error, #{domain => Domain});
         Invites ->
-            {ok, [{ok, mod_invites:format_invite(Domain, Invite)} || Invite <- sort(Invites)]}
+            {ok, HostType} = mongoose_domain_api:get_domain_host_type(Domain),
+            {ok, [{ok, mod_invites:format_invite(HostType, Domain, Invite)} || Invite <- sort(Invites)]}
     end.
 
 sort(Invites) ->

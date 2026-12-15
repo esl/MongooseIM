@@ -48,7 +48,7 @@
 
 %% helpers
 -export([create_account_allowed/2,
-         format_invite/2,
+         format_invite/3,
          get_invite/3,
          get_invites_tree_t/2,
          is_not_max_invites_exceeded/2,
@@ -902,9 +902,7 @@ route_presence(HostType, #jid{lserver = LFromServer} = FromJid, ToJid, Type) ->
 get_pars_token(Xmlel) ->
     exml_query:path(Xmlel, [{element_with_ns, <<"preauth">>, ?NS_PARS}, {attr, <<"token">>}], undefined).
 
-
-
-format_invite(Host,
+format_invite(HostType, Host,
               #invite_token{token = Token,
                             inviter = Inviter = {InviteUser, InviteServer},
                             invitee = Invitee,
@@ -913,7 +911,6 @@ format_invite(Host,
                             type = Type,
                             account_name = AccountName} =
                   Invite) ->
-    {ok, HostType} = mongoose_domain_api:get_domain_host_type(Host),
     #{<<"token">> => Token,
       <<"valid">> => is_token_valid(HostType, Token, Inviter),
       <<"created_at">> => encode_datetime(CreatedAt),
