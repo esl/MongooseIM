@@ -71,7 +71,8 @@ groups() ->
        stream_feature,
        ibr,
        ibr_conflict,
-       ibr_roster_invite_not_allowed
+       ibr_roster_invite_not_allowed,
+       reset_token
       ]
      }].
 
@@ -550,6 +551,34 @@ ibr_conflict(Config) ->
     unregister_user(escalus_client:username(Alice), Server),
     delete_tokens(Server, [Token]).
 
+reset_token(Config) ->
+    AliceSpec = escalus_fresh:create_fresh_user(Config, alice),
+    Alice = escalus_connection:connect(AliceSpec),
+    escalus_client:send(Alice, stream_start(Alice)),
+    _ = escalus_client:wait_for_stanzas(Alice, 2, 500),
+
+    Server = escalus_client:server(Alice),
+    Username = escalus_client:username(Alice),
+
+    #invite_token{token = Token} = create_reset_token(Server, Username),
+    ?match(true, is_token_valid(Server, Token)),
+
+    escalus:assert(
+      is_iq_error,
+      send_iq_register(Alice, Username, <<"newPassword">>)
+     ),
+    escalus:assert(
+     is_iq_result,
+      send_pars(Alice, Token)),
+    escalus:assert(
+      is_iq_result,
+      send_iq_register(Alice, Username, <<"newPassword">>)
+     ),
+    ?match(true, check_password(jid:make_bare(Username, Server), <<"newPassword">>)),
+    ?match(false, is_token_valid(Server, Token)),
+
+    delete_tokens(Server, [Token]).
+
 %%--------------------------------------------------------------------
 %% helpers
 %%--------------------------------------------------------------------
@@ -730,3 +759,6 @@ check_password(User, Server, Password) ->
 % elp:ignore W0008 (unreachable_test)
 preauth(Token) ->
     #xmlel{name = <<"preauth">>, attrs = #{<<"xmlns">> => ?NS_PARS, <<"token">> => Token }}.
+
+check_password(Jid, Password) ->
+    rpc(mim(), ejabberd_auth, check_password, [Jid, Password]).
