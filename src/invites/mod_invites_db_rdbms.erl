@@ -20,26 +20,25 @@
 %%%----------------------------------------------------------------------
 -module(mod_invites_db_rdbms).
 
--behaviour(mod_invites).
 -behaviour(mod_invites_db_backend).
 
 -include("mod_invites.hrl").
 
 -export([start/2, stop/1]).
 
--export([ cleanup_expired/1
+-export([ cleanup_expired/2
         , create_invite_t/2
-        , delete_invite_by_token/2
-        , expire_invite_by_token/2
-        , expire_tokens/2
-        , get_invite/2
+        , delete_invite_by_token/3
+        , expire_invite_by_token/3
+        , expire_tokens/3
+        , get_invite/3
         , get_invite_by_invitee_t/2
         , get_invites_t/2
-        , is_reserved_t/3
+        , is_reserved_t/4
         , is_token_valid/3
-        , list_invites/1
-        , remove_user/2
-        , set_invitee/5
+        , list_invites/2
+        , remove_user/3
+        , set_invitee/6
         , transaction/2
         ]).
 
@@ -99,13 +98,13 @@ prepare_queries(_HostType) ->
     prepare(invites_clear_all, invites, [], <<"DELETE FROM invites">>),
     ok.
 
-cleanup_expired(Host) ->
+cleanup_expired(HostType, Domain) ->
     Now = calendar:universal_time(),
-    {updated, Count} = exec(Host, invites_cleanup_expired, [Host, Now]),
+    {updated, Count} = exec(HostType, invites_cleanup_expired, [Domain, Now]),
     Count.
 
-create_invite_t(Host, Invite) ->
-    #invite_token{inviter = {User, _Host},
+create_invite_t(HostType, Invite) ->
+    #invite_token{inviter = {User, Domain},
                   token = Token,
                   account_name = AccountName,
                   created_at = CreatedAt,
@@ -114,40 +113,40 @@ create_invite_t(Host, Invite) ->
     Type = enc_type(Type0),
 
     {updated, 1} = execute_successfully(
-                     Host, invites_create_invite,
-                     [Token, User, Host, Type, CreatedAt, Expires, AccountName]),
+                     HostType, invites_create_invite,
+                     [Token, User, Domain, Type, CreatedAt, Expires, AccountName]),
     Invite.
 
-delete_invite_by_token(Host, Token) ->
-    ensure_exists(exec(Host, invites_delete_invite_by_token, [Host, Token])).
+delete_invite_by_token(HostType, Domain, Token) ->
+    ensure_exists(exec(HostType, invites_delete_invite_by_token, [Domain, Token])).
 
-expire_invite_by_token(Host, Token) ->
-    ensure_exists(exec(Host, invites_expire_invite_by_token, [Host, Token])).
+expire_invite_by_token(HostType, Domain, Token) ->
+    ensure_exists(exec(HostType, invites_expire_invite_by_token, [Domain, Token])).
 
-expire_tokens(User, Host) ->
+expire_tokens(HostType, Domain, User) ->
     Now = calendar:universal_time(),
-    {updated, Count} = exec(Host, invites_expire_tokens, [Host, User, Now]),
+    {updated, Count} = exec(HostType, invites_expire_tokens, [Domain, User, Now]),
     Count.
 
-get_invite(Host, Token) ->
-    row_to_invite(exec(Host, invites_get_invite, [Host, Token])).
+get_invite(HostType, Domain, Token) ->
+    row_to_invite(exec(HostType, invites_get_invite, [Domain, Token])).
 
-get_invite_by_invitee_t(Host, {User, Server}) ->
-    Invitee = jid:to_bare_binary(jid:make_bare(User, Server)),
-    row_to_invite(execute_successfully(Host, invites_get_invite_by_invitee, [Host, Invitee, User])).
+get_invite_by_invitee_t(HostType, {User, Domain}) ->
+    Invitee = jid:to_bare_binary(jid:make_bare(User, Domain)),
+    row_to_invite(execute_successfully(HostType, invites_get_invite_by_invitee, [Domain, Invitee, User])).
 
-get_invites_t(Host, {User, _Server}) ->
-    rows_to_invites(execute_successfully(Host, invites_get_invites, [Host, User])).
+get_invites_t(HostType, {User, Domain}) ->
+    rows_to_invites(execute_successfully(HostType, invites_get_invites, [Domain, User])).
 
-is_reserved_t(Host, Token, User) ->
+is_reserved_t(HostType, Domain, Token, AccountName) ->
     Now = calendar:universal_time(),
-    count(execute_successfully(Host, invites_is_reserved, [Host, Token, User, Now])) > 0.
+    count(execute_successfully(HostType, invites_is_reserved, [Domain, Token, AccountName, Now])) > 0.
 
-is_token_valid(Host, Token, {User, _Server}) ->
+is_token_valid(HostType, Token, {User, Domain}) ->
     Now = calendar:universal_time(),
-    case exec(Host, invites_is_token_valid, [Host, Token, Now, User, User]) of
+    case exec(HostType, invites_is_token_valid, [Domain, Token, Now, User, User]) of
         {selected, []} ->
-            case get_invite(Host, Token) of
+            case get_invite(HostType, Domain, Token) of
                 {error, not_found} ->
                     throw(not_found);
                 _ ->
@@ -157,35 +156,35 @@ is_token_valid(Host, Token, {User, _Server}) ->
             true
     end.
 
-list_invites(Host) ->
-    rows_to_invites(exec(Host, invites_list_invites, [Host])).
+list_invites(HostType, Domain) ->
+    rows_to_invites(exec(HostType, invites_list_invites, [Domain])).
 
-remove_user(User, Server) ->
-    {updated, _} = exec(Server, invites_remove_user, [Server, User]),
+remove_user(HostType, User, Domain) ->
+    {updated, _} = exec(HostType, invites_remove_user, [Domain, User]),
     F = fun() ->
-                get_invite_by_invitee_t(Server, {User, Server})
+                get_invite_by_invitee_t(Domain, {User, Domain})
         end,
-    {atomic, Res} = transaction(Server, F),
+    {atomic, Res} = transaction(Domain, F),
     case Res of
         {error, not_found} ->
             ok;
         #invite_token{token = Token} ->
-            ok = delete_invite_by_token(Server, Token)
+            ok = delete_invite_by_token(HostType, Domain, Token)
     end.
 
-set_invitee(Fun, Host, Token, Invitee, AccountName) ->
+set_invitee(HostType, Fun, Domain, Token, Invitee, AccountName) ->
     F = fun() ->
                 case execute_successfully(
-                       Host, invites_set_invitee,
-                       [Invitee, AccountName, AccountName, Host, Token, AccountName])
+                       HostType, invites_set_invitee,
+                       [Invitee, AccountName, AccountName, Domain, Token, AccountName])
                 of
                     {updated, 1} ->
-                        ok = Fun();
+                        Fun();
                     {updated, 0} ->
                         {error, conflict}
                 end
         end,
-    case sql_transaction(Host, F) of
+    case sql_transaction(HostType, F) of
         {atomic, Res} -> Res;
         {aborted, {badmatch, {error, _R} = Error }} -> Error
     end.
@@ -195,17 +194,17 @@ clear_all(HostType) ->
     {updated, _} = execute_successfully(HostType, invites_clear_all, []),
     ok.
 
-transaction(Host, Fun) ->
-    sql_transaction(Host, Fun).
+transaction(HostType, Fun) ->
+    sql_transaction(HostType, Fun).
 
 %%--------------------------------------------------------------------
 %%| helpers
 
-exec(Host, Fun, Args) ->
-    trans(Host, fun() -> execute_successfully(Host, Fun, Args) end).
+exec(HostType, Fun, Args) ->
+    trans(HostType, fun() -> execute_successfully(HostType, Fun, Args) end).
 
-trans(Host, F) ->
-    {atomic, Res} = sql_transaction(Host, F),
+trans(HostType, F) ->
+    {atomic, Res} = sql_transaction(HostType, F),
     Res.
 
 ensure_exists({updated, 1}) -> ok;

@@ -23,14 +23,24 @@
 
 -author('stefan@strigler.de').
 
--behaviour(mod_invites).
 -behaviour(mod_invites_db_backend).
 
 -export([start/2, stop/1]).
 
--export([cleanup_expired/1, create_invite_t/2, delete_invite_by_token/2, expire_invite_by_token/2,
-         expire_tokens/2, get_invite/2, get_invites_t/2, get_invite_by_invitee_t/2,
-         is_reserved_t/3, is_token_valid/3, list_invites/1, remove_user/2, set_invitee/5, transaction/2]).
+-export([cleanup_expired/2,
+         create_invite_t/2,
+         delete_invite_by_token/3,
+         expire_invite_by_token/3,
+         expire_tokens/3,
+         get_invite/3,
+         get_invites_t/2,
+         get_invite_by_invitee_t/2,
+         is_reserved_t/4,
+         is_token_valid/3,
+         list_invites/2,
+         remove_user/3,
+         set_invitee/6,
+         transaction/2]).
 
 -export([clear_all/1]).
 -ignore_xref([clear_all/1]).
@@ -52,15 +62,14 @@ start(_HostType, _Opts) ->
     ok.
 
 
--spec stop(Host :: jid:server()) -> ok.
-stop(_Host) ->
+-spec stop(HostType :: mongooseim:host_type()) -> ok.
+stop(_HostType) ->
     ok.
 
 %% ------------------------ general invites mgmt ------------------------
 
-cleanup_expired(_Host) ->
-    lists:foldl(fun(Token, Count) ->
-                   [Invite] = mnesia:dirty_read(invite_token, Token),
+cleanup_expired(_HostType, Domain) ->
+    lists:foldl(fun(#invite_token{token = Token} = Invite, Count) ->
                    case mod_invites:is_expired(Invite) of
                        true ->
                            ok = mnesia:dirty_delete(invite_token, Token),
@@ -70,44 +79,44 @@ cleanup_expired(_Host) ->
                    end
                 end,
                 0,
-                mnesia:dirty_all_keys(invite_token)).
+                mnesia:dirty_match_object(#invite_token{inviter = {'_', Domain}, _ = '_'})).
 
-create_invite_t(_Host, Invite) ->
+create_invite_t(_HostType, Invite) ->
     ok = mnesia:write(Invite),
     Invite.
 
-delete_invite_by_token(Host, Token) ->
+delete_invite_by_token(_HostType, Domain, Token) ->
     case mnesia:dirty_read(invite_token, Token) of
-        [#invite_token{inviter = {_, Host}}] ->
+        [#invite_token{inviter = {_, Domain}}] ->
             mnesia:dirty_delete(invite_token, Token);
         _ ->
             {error, not_found}
     end.
 
-expire_invite_by_token(Host, Token) ->
+expire_invite_by_token(_HostType, Domain, Token) ->
     case mnesia:dirty_read(invite_token, Token) of
-        [#invite_token{inviter = {_, Host}} = Invite] ->
+        [#invite_token{inviter = {_, Domain}} = Invite] ->
             mnesia:dirty_write(Invite#invite_token{expires = {{1970, 1, 1}, {0, 0, 1}}});
         _ ->
             {error, not_found}
     end.
 
-expire_tokens(User, Server) ->
+expire_tokens(_HostType, Domain, User) ->
     length([mnesia:dirty_write(I#invite_token{expires = {{1970, 1, 1}, {0, 0, 1}}})
-            || I <- mnesia:dirty_index_read(invite_token, {User, Server}, #invite_token.inviter),
+            || I <- mnesia:dirty_index_read(invite_token, {User, Domain}, #invite_token.inviter),
                not mod_invites:is_expired(I),
                I#invite_token.type /= roster_only]).
 
-get_invite(_Host, Token) ->
+get_invite(_HostType, Domain, Token) ->
     case mnesia:dirty_read(invite_token, Token) of
-        [Invite] ->
+        [#invite_token{inviter = {_, Domain}} = Invite] ->
             Invite;
         [] ->
             {error, not_found}
     end.
 
-get_invite_by_invitee_t(_Host, {User, Host}) ->
-    Invitee = jid:to_bare_binary({User, Host}),
+get_invite_by_invitee_t(_HostType, {User, Domain}) ->
+    Invitee = jid:to_bare_binary({User, Domain}),
     Invites = mnesia:index_read(invite_token, Invitee, #invite_token.invitee),
     case [I
           || I = #invite_token{type = Type, account_name = AccountName} <- Invites,
@@ -119,7 +128,7 @@ get_invite_by_invitee_t(_Host, {User, Host}) ->
             %% It might be a roster_only invite was used to create account but invitee has not been
             %% set
             case [I || I = #invite_token{type = roster_only, inviter = {_, IHost}}
-                           <- mnesia:index_read(invite_token, User, #invite_token.account_name), IHost == Host] of
+                           <- mnesia:index_read(invite_token, User, #invite_token.account_name), IHost == Domain] of
                 [Invite] ->
                     Invite;
                 _ ->
@@ -127,10 +136,10 @@ get_invite_by_invitee_t(_Host, {User, Host}) ->
             end
     end.
 
-get_invites_t(_Host, Inviter) ->
+get_invites_t(_HostType, Inviter) ->
     mnesia:index_read(invite_token, Inviter, #invite_token.inviter).
 
-is_reserved_t(_Host, Token, User) ->
+is_reserved_t(_HostType, _Domain, Token, User) ->
     lists:filter(fun(I) ->
                     not mod_invites:is_expired(I)
                     andalso (I#invite_token.token /= Token)
@@ -139,10 +148,10 @@ is_reserved_t(_Host, Token, User) ->
                  mnesia:index_read(invite_token, User, #invite_token.account_name))
     =/= [].
 
-is_token_valid(Host, Token, Scope) ->
+is_token_valid(_HostType, Token, Scope) ->
     case mnesia:dirty_read(invite_token, Token) of
-        [Invite = #invite_token{invitee = <<>>, inviter = {_, Host} = Inviter}]
-            when Scope == Inviter; Scope == {<<>>, Host} ->
+        [Invite = #invite_token{invitee = <<>>, inviter = {_, Domain} = Inviter}]
+            when Scope == Inviter; Scope == {<<>>, Domain} ->
             not mod_invites:is_expired(Invite);
         [#invite_token{}] ->
             false;
@@ -151,20 +160,20 @@ is_token_valid(Host, Token, Scope) ->
     end.
 
 % elp:ignore W0048 (no_dialyzer_attribute)
--dialyzer({nowarn_function, list_invites/1}).
+-dialyzer({nowarn_function, list_invites/2}).
 %% Dialzyer complains about record construction since we don't allow the wildcard attributes below.
 %% I'd reather not adapt the record definition just to be able to use the match_object syntax here.
-list_invites(Host) ->
-    mnesia:dirty_match_object(#invite_token{inviter = {'_', Host}, _ = '_'}).
+list_invites(_HostType, Domain) ->
+    mnesia:dirty_match_object(#invite_token{inviter = {'_', Domain}, _ = '_'}).
 
-remove_user(User, Server) ->
-    Inviter = {User, Server},
+remove_user(_HostType, User, Domain) ->
+    Inviter = {User, Domain},
     [ok = mnesia:dirty_delete(invite_token, Token)
      || #invite_token{token = Token} <- mnesia:dirty_index_read(invite_token, Inviter, #invite_token.inviter)],
     F = fun() ->
-                get_invite_by_invitee_t(Server, Inviter)
+                get_invite_by_invitee_t(Domain, Inviter)
         end,
-    {atomic, Res} = transaction(Server, F),
+    {atomic, Res} = transaction(Domain, F),
     case Res of
         {error, not_found} ->
             ok;
@@ -172,10 +181,10 @@ remove_user(User, Server) ->
             ok = mnesia:dirty_delete(invite_token, Token)
     end.
 
--spec set_invitee(fun(() -> OkOrError), binary(), binary(), binary(), binary()) ->
+-spec set_invitee(binary(), fun(() -> OkOrError), binary(), binary(), binary(), binary()) ->
                      OkOrError | {error, conflict}
     when OkOrError :: ok | {error, term()}.
-set_invitee(F, _Host, Token, Invitee, AccountName) ->
+set_invitee(_HostType, F, Domain, Token, Invitee, AccountName) ->
     Transaction =
         fun() ->
            case hd(mnesia:read(invite_token, Token)) of
@@ -187,7 +196,7 @@ set_invitee(F, _Host, Token, Invitee, AccountName) ->
                                andalso OAccountName =/= <<>>
                                andalso AccountName =/= <<>> ->
                    {error, conflict};
-               Invite ->
+               #invite_token{inviter = {_, Domain}} = Invite ->
                    case F() of
                        ok ->
                            case AccountName of
@@ -210,5 +219,5 @@ clear_all(_HostType) ->
     mnesia:clear_table(invite_token),
     ok.
 
-transaction(_Host, Fun) ->
+transaction(_HostType, Fun) ->
     mnesia:transaction(Fun).

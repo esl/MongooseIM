@@ -163,9 +163,9 @@ create_account_allowed(HostType, #invite_token{type = roster_only} = Invite) ->
         true ?= mod_invites:create_account_allowed(HostType, jid:make_bare(User, Host)) == ok,
         true ?= mod_invites:is_not_max_invites_exceeded(HostType, Inviter),
         Invites = mod_invites:transaction(HostType,
-                                               fun() ->
+                                          fun() ->
                                                   mod_invites:get_invites_tree_t(HostType, Inviter)
-                                               end),
+                                          end),
         true ?= Invites =/= speedy_goat,
         length(Invites) < ?OVERUSE_LIMIT
     end;

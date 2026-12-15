@@ -92,29 +92,6 @@
 -type invite_token() :: #invite_token{}.
 -export_type([invite_token/0]).
 
--callback cleanup_expired(Host :: binary()) -> non_neg_integer().
--callback create_invite_t(Host :: binary(), Invite :: invite_token()) -> invite_token().
--callback delete_invite_by_token(Server :: binary(), Token :: binary()) -> ok | {error, not_found}.
--callback expire_invite_by_token(Server :: binary(), Token :: binary()) -> ok | {error, not_found}.
--callback expire_tokens(User :: binary(), Server :: binary()) -> non_neg_integer().
--callback get_invite(Host :: binary(), Token :: binary()) ->
-    invite_token() | {error, not_found}.
--callback get_invite_by_invitee_t(Host :: binary(), Invitee :: {User :: binary(), Host :: binary()}) ->
-    invite_token() | {error, not_found}.
--callback get_invites_t(Host :: binary(), Inviter :: {User :: binary(), Host :: binary()}) ->
-    [invite_token()].
--callback is_reserved_t(Host :: binary(), Token :: binary(), User :: binary()) -> boolean().
--callback is_token_valid(Host :: binary(), binary(), {binary(), binary()}) -> boolean().
--callback list_invites(Host :: binary()) -> [tuple()].
--callback remove_user(User :: binary(), Server :: binary()) -> any().
--callback set_invitee(Fun :: fun(() -> OkOrError),
-                                Host :: binary(),
-                                Token :: binary(),
-                                Invitee :: binary(),
-                                AccountName :: binary()) -> OkOrError | {error, conflict}
- when OkOrError :: ok | {error, term()}.
--callback transaction(Host:: binary(), fun(() -> T)) -> {atomic, T} | {aborted, any()}.
-
 %%--------------------------------------------------------------------
 %%| gen_mod callbacks
 
@@ -446,8 +423,8 @@ user_send_xmlel(Acc, Params, Extras) ->
 get_invite(HostType, Host, Token) ->
     db_call(HostType, get_invite, [Host, Token]).
 
-get_invites_t(HostType, {_User, Host} = Inviter) ->
-    db_call(HostType, get_invites_t, [Host, Inviter]).
+get_invites_t(HostType, Inviter) ->
+    db_call(HostType, get_invites_t, [Inviter]).
 
 is_expired(#invite_token{expires = Expires}) ->
     Now = erlang:timestamp(),
@@ -469,8 +446,8 @@ is_reserved_t(HostType, Host, Token, AccountName) ->
 -spec is_token_valid(binary(), binary(), {binary(), binary()} | binary()) -> boolean().
 is_token_valid(HostType, Token, Host) when is_binary(Host) ->
     is_token_valid(HostType, Token, {<<>>, Host});
-is_token_valid(HostType, Token, {_User, Host} = Inviter) ->
-    db_call(HostType, is_token_valid, [Host, Token, Inviter]).
+is_token_valid(HostType, Token, Inviter) ->
+    db_call(HostType, is_token_valid, [Token, Inviter]).
 
 set_invitee(HostType, Host, Token, #jid{} = InviteeJid) ->
     set_invitee(HostType,
@@ -502,10 +479,10 @@ create_invite(HostType, Type, Inviter, AccountName) ->
     F = fun() -> create_invite_t(HostType, Type, Inviter, AccountName) end,
     transaction(HostType, F).
 
-create_invite_t(HostType, Type, {_User, Host} = Inviter, AccountName) ->
+create_invite_t(HostType, Type, Inviter, AccountName) ->
     try invite_token_t(HostType, Type, Inviter, AccountName) of
         Invite ->
-            db_call(HostType, create_invite_t, [Host, Invite])
+            db_call(HostType, create_invite_t, [Invite])
     catch
         _:({error, _Reason} = Error) ->
             Error;
@@ -627,7 +604,7 @@ get_invites_tree_t(HostType, {_User, Host} = Inviter) ->
     get_invites_tree_as_root_t(HostType, Host, Root).
 
 find_invites_tree_root_t(HostType, Now, Host, Invitee, Lvl) ->
-    case get_invite_by_invitee_t(HostType, Host, Invitee) of
+    case get_invite_by_invitee_t(HostType, Invitee) of
         #invite_token{inviter = {<<>>, _}} ->
             Invitee;
         #invite_token{inviter = Inviter, created_at = CreatedAt} ->
@@ -637,12 +614,12 @@ find_invites_tree_root_t(HostType, Now, Host, Invitee, Lvl) ->
             Invitee
     end.
 
--spec get_invite_by_invitee_t(binary(), binary(), {binary(), binary()}) ->
+-spec get_invite_by_invitee_t(binary(), {binary(), binary()}) ->
                                  invite_token() | {error, not_found}.
-get_invite_by_invitee_t(_HostType, _Host, {<<>>, _Server}) ->
+get_invite_by_invitee_t(_HostType, {<<>>, _Server}) ->
     {error, not_found};
-get_invite_by_invitee_t(HostType, Host, {User, Server}) ->
-    db_call(HostType, get_invite_by_invitee_t, [Host, {User, Server}]).
+get_invite_by_invitee_t(HostType, {User, Server}) ->
+    db_call(HostType, get_invite_by_invitee_t, [{User, Server}]).
 
 maybe_block_speedy_goat(Now, CreatedAt, Lvl) when Lvl == ?SPEEDY_GOAT_LEVELS ->
     Then = calendar:datetime_to_gregorian_seconds(CreatedAt),
@@ -711,7 +688,7 @@ invite_token_t(HostType, Type, {_User, Host} = Inviter, AccountName0) ->
 create_reset_token(HostType, User, Host) ->
     maybe
         (#invite_token{} = ResetToken) ?= reset_token(HostType, User, Host),
-        F = fun() -> db_call(HostType, create_invite_t, [Host, ResetToken]) end,
+        F = fun() -> db_call(HostType, create_invite_t, [ResetToken]) end,
         transaction(HostType, F)
     end.
 
@@ -767,7 +744,7 @@ landing_page(_HostType, _Host, _Invite) ->
 -spec db_call(binary(), atom(), [any()]) -> any().
 db_call(HostType, Fun, Args) ->
     try
-        mongoose_backend:call(HostType, mod_invites_db, Fun, Args)
+        mongoose_backend:call(HostType, mod_invites_db, Fun, [HostType | Args])
     catch
         _:badarg ->
             throw({error, host_unknown})
@@ -794,13 +771,14 @@ try_db_call(HostType, Fun, Args) ->
     end.
 
 transaction(HostType, F) ->
-    try db_call(HostType, transaction, [HostType, F]) of
+    try db_call(HostType, transaction, [F]) of
         {atomic, Result} ->
             Result;
         {aborted, Reason} ->
             {error, Reason}
     catch
-        _:Error ->
+        _:Error:S ->
+            ?LOG_ERROR("~p", [S]),
             Error
     end.
 
