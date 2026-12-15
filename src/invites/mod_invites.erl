@@ -712,7 +712,7 @@ create_reset_token(HostType, User, Host) ->
     maybe
         (#invite_token{} = ResetToken) ?= reset_token(HostType, User, Host),
         F = fun() -> db_call(HostType, create_invite_t, [Host, ResetToken]) end,
-        transaction(Host, F)
+        transaction(HostType, F)
     end.
 
 reset_token(HostType, User, Host) ->
