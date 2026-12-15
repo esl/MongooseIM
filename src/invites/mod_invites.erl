@@ -497,10 +497,8 @@ check_account_name_t(_HostType, error, _) ->
 check_account_name_t(_HostType, _, error) ->
     {error, hostname_invalid};
 check_account_name_t(HostType, AccountName, Host) ->
-    case lists:member(Host, mongoose_domain_api:get_domains_by_host_type(HostType)) of
-        false ->
-            {error, host_unknown};
-        true ->
+    case mongoose_domain_api:get_domain_host_type(Host) of
+        {ok, HostType} ->
             case ejabberd_auth:does_user_exist(jid:make_bare(AccountName, Host)) of
                 true ->
                     {error, user_exists};
@@ -511,7 +509,9 @@ check_account_name_t(HostType, AccountName, Host) ->
                         false ->
                             AccountName
                     end
-            end
+            end;
+        _ ->
+            {error, host_unknown}
     end.
 
 check_max_invites_t(_HostType, roster_only, _) ->
@@ -694,9 +694,7 @@ create_reset_token(HostType, User, Host) ->
 
 reset_token(HostType, User, Host) ->
     maybe
-        true ?= lists:member(
-                  Host,
-                  mongoose_domain_api:get_domains_by_host_type(HostType))
+        true ?= mongoose_domain_api:get_domain_host_type(Host) =:= {ok, HostType}
             orelse {error, host_unknown},
         true ?= ejabberd_auth:does_stored_user_exist(HostType, jid:make_bare(User, Host)) orelse {error, user_not_found},
         set_token_expires(#invite_token{token =
@@ -916,7 +914,7 @@ format_invite(Host,
                             type = Type,
                             account_name = AccountName} =
                   Invite) ->
-    {ok, HostType} = mongoose_domain_api:get_host_type(Host),
+    {ok, HostType} = mongoose_domain_api:get_domain_host_type(Host),
     #{<<"token">> => Token,
       <<"valid">> => is_token_valid(HostType, Token, Inviter),
       <<"created_at">> => encode_datetime(CreatedAt),
