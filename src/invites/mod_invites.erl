@@ -322,8 +322,8 @@ handle_preauth(HostType, Token, #jid{luser = LUser, lserver = LServer} = To, Fro
             case set_invitee(HostType, LServer, Token, From) of
                 ok ->
                     ok = roster_add(HostType, To, From, #{subscription => from, ask => out}),
-                    route_presence(To, From, <<"subscribed">>),
-                    route_presence(To, From, <<"subscribe">>),
+                    route_presence(HostType, To, From, <<"subscribed">>),
+                    route_presence(HostType, To, From, <<"subscribe">>),
                     ok;
                 {error, _} ->
                     invalid
@@ -887,11 +887,10 @@ maybe_update(ask, Ask, I) ->
 maybe_update(_, _, I) ->
     I.
 
-route_presence(#jid{lserver = LFromServer} = FromJid, ToJid, Type) ->
+route_presence(HostType, #jid{lserver = LFromServer} = FromJid, ToJid, Type) ->
     Presence = #xmlel{name = <<"presence">>,
                       attrs = #{<<"to">> => jid:to_binary(ToJid),
                                 <<"type">> => Type}},
-    {ok, HostType} = mongoose_domain_api:get_domain_host_type(LFromServer),
     Acc = mongoose_acc:new(#{location => ?LOCATION,
                              host_type => HostType,
                              lserver => LFromServer,
