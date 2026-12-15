@@ -38,7 +38,7 @@
 -export([start/2, stop/1, hooks/1, config_spec/0, supported_features/0, instrumentation/1, deps/2]).
 
 %% hooks and callbacks
--export([adhoc_commands/3, user_send_xmlel/3, remove_user/3,
+-export([adhoc_commands/3, user_send_xmlel/3, remove_user/3, remove_domain/3,
          roster_in_subscription/3, stream_feature_register/3]).
 
 %% Service Discovery
@@ -135,6 +135,8 @@ instrumentation(HostType) ->
 -spec hooks(mongooseim:host_type()) -> gen_hook:hook_list().
 hooks(HostType) ->
     [{remove_user, HostType, fun ?MODULE:remove_user/3, #{}, 50},
+     {remove_domain, HostType, fun ?MODULE:remove_domain/3, #{}, 50},
+     {anonymous_purge, HostType, fun ?MODULE:remove_user/3, #{}, 50},
      {adhoc_local_commands, HostType, fun ?MODULE:adhoc_commands/3, #{}, 50},
      {disco_local_items, HostType, fun ?MODULE:disco_local_items/3, #{}, 50},
      {disco_local_features, HostType, fun ?MODULE:disco_local_features/3, #{}, 50},
@@ -166,6 +168,10 @@ remove_user(Acc, #{jid := #jid{luser = LUser, lserver = LServer} = Jid}, #{host_
             ?LOG_INFO(#{what => mod_invites_remove_user, jid => Jid}),
             {ok, Acc}
     end.
+
+remove_domain(Acc, #{domain := Domain}, #{host_type := HostType}) ->
+    F = fun() -> mod_invites_backend:remove_domain(HostType, Domain), Acc end,
+    mongoose_domain_api:remove_domain_wrapper(Acc, F, ?MODULE).
 
 %% ---
 

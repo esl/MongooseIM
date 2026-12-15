@@ -38,6 +38,7 @@
         , is_token_valid/3
         , list_invites/2
         , remove_user/3
+        , remove_domain/2
         , set_invitee/6
         , transaction/2
         ]).
@@ -96,6 +97,7 @@ prepare_queries(_HostType) ->
              " CASE WHEN ? = '' THEN account_name ELSE ? END"
              " WHERE host = ? AND token = ? AND invitee = '' AND (type != 'R' OR account_name = '' OR ? = '')">>),
     prepare(invites_clear_all, invites, [], <<"DELETE FROM invites">>),
+    prepare(invites_remove_domain, invites, [domain], <<"DELETE FROM invites WHERE host = ?">>),
     ok.
 
 cleanup_expired(HostType, Domain) ->
@@ -166,6 +168,10 @@ remove_user(HostType, Domain, User) ->
         #invite_token{token = Token} ->
             ok = delete_invite_by_token(HostType, Domain, Token)
     end.
+
+remove_domain(HostType, Domain) ->
+    {updated, _} = exec(HostType, invites_remove_domain, [Domain]),
+    ok.
 
 set_invitee(HostType, Fun, Domain, Token, Invitee, AccountName) ->
     F = fun() ->

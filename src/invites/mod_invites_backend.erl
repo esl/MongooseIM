@@ -25,6 +25,7 @@
          is_token_valid/3,
          list_invites/2,
          remove_user/3,
+         remove_domain/2,
          set_invitee/6,
          transaction/2]).
 
@@ -33,7 +34,7 @@
 
 -callback clear_all(mongooseim:host_type()) -> ok.
 -callback cleanup_expired(HostType :: binary(), Domain :: binary()) -> non_neg_integer().
--callback create_invite_t(HostType :: binary(), Invite :: mod_invites:invite_token()) -> mod_invites:invite_token().
+-callback create_invite_t(HostType :: binary(), Invite :: mod_invites:invite_token()) -> ok.
 -callback delete_invite_by_token(HostType :: binary(), Domain :: binary(), Token :: binary()) -> ok | {error, not_found}.
 -callback expire_invite_by_token(HostType :: binary(), Domain :: binary(), Token :: binary()) -> ok | {error, not_found}.
 -callback expire_tokens(HostType :: binary(), Domain :: binary(), User :: binary()) -> non_neg_integer().
@@ -47,6 +48,7 @@
 -callback is_token_valid(HostType :: binary(), Token :: binary(), {User :: binary(), Domain :: binary()}) -> boolean().
 -callback list_invites(HostType :: binary(), Domain :: binary()) -> [tuple()].
 -callback remove_user(HostType :: binary(), Domain :: binary(), User :: binary()) -> any().
+-callback remove_domain(HostType :: binary(), Domain :: binary()) -> ok.
 -callback set_invitee(HostType :: binary(),
                       fun(() -> OkOrError),
                          Domain :: binary(),
@@ -118,6 +120,9 @@ list_invites(HostType, Domain) ->
 
 remove_user(HostType, Domain, User) ->
     mongoose_backend:call_tracked(HostType, ?MAIN_MODULE, ?FUNCTION_NAME, [HostType, Domain, User]).
+
+remove_domain(HostType, Domain) ->
+    mongoose_backend:call_tracked(HostType, ?MAIN_MODULE, ?FUNCTION_NAME, [HostType, Domain]).
 
 set_invitee(HostType, Fun, Domain, Token, Invitee, AccountName) ->
     mongoose_backend:call_tracked(HostType, ?MAIN_MODULE, ?FUNCTION_NAME, [HostType, Fun, Domain, Token, Invitee, AccountName]).

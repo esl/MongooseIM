@@ -39,6 +39,7 @@
          is_token_valid/3,
          list_invites/2,
          remove_user/3,
+         remove_domain/2,
          set_invitee/6,
          transaction/2]).
 
@@ -179,6 +180,16 @@ remove_user(_HostType, Domain, User) ->
         #invite_token{token = Token} ->
             ok = mnesia:dirty_delete(invite_token, Token)
     end.
+
+remove_domain(_HostType, LServer) ->
+    F = fun() ->
+                Tokens = mnesia:select(invite_token,
+                                       [{#invite_token{token = '$1', inviter = {'_', LServer}, _ = '_'},
+                                         [], ['$1']}]),
+                lists:foreach(fun(T) -> mnesia:delete({invite_token, T}) end, Tokens)
+        end,
+    {atomic, ok} = mnesia:transaction(F),
+    ok.
 
 -spec set_invitee(binary(), fun(() -> OkOrError), binary(), binary(), binary(), binary()) ->
                      OkOrError | {error, conflict}
