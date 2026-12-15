@@ -109,7 +109,7 @@
         from_jid => jid:jid() | undefined, % optional
         to_jid => jid:jid() | mod_muc:nick() | undefined, % optional
         statem_acc => mongoose_c2s_acc:t(), % optional
-        origin => origin() | undefinded % optional
+        origin => origin() | undefined % optional
        }.
 
 -type strip_params() :: #{

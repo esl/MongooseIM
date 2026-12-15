@@ -183,6 +183,7 @@ groups() ->
                             mod_csi,
                             mod_disco,
                             mod_external_filter,
+                            mod_filter,
                             mod_inbox,
                             mod_global_distrib,
                             mod_global_distrib_connections,
@@ -1718,6 +1719,49 @@ mod_external_filter(_Config) ->
     ?errh(T(#{<<"pool_tag">> => <<>>})),
     ?errh(T(#{<<"pool_tag">> => 123})),
     ?errh(T(#{})).
+
+mod_filter(_Config) ->
+    check_module_defaults(mod_filter),
+    P = [modules, mod_filter, rules],
+    T = fun(Opts) -> #{~"modules" => #{~"mod_filter" => Opts}} end,
+    R = fun(Rule) -> T(#{~"rules" => [Rule]}) end,
+    Rule = #{~"action" => ~"allow"},
+    ?cfgh(P, [#{action => allow}], R(Rule)),
+    ?cfgh(P ++ [1, action], deny, R(Rule#{~"action" := ~"deny"})),
+    ?cfgh(P ++ [1, stanza_name], ~"message", R(Rule#{~"stanza_name" => ~"message"})),
+    check_mod_filter_sender_conditions(P ++ [1, sender],
+                                       fun(Opts) -> R(Rule#{~"sender" => Opts}) end),
+    check_mod_filter_recipient_conditions(P ++ [1, recipient],
+                                          fun(Opts) -> R(Rule#{~"recipient" => Opts}) end),
+    ?errh(T(#{~"rules" => #{}})),
+    ?errh(R(Rule#{~"action" := ~"drop"})),
+    ?errh(R(Rule#{~"stanza_name" => ~"chat"})).
+
+check_mod_filter_sender_conditions(P, T) ->
+    check_mod_filter_jid_conditions(P, T),
+    ?errh(T(#{~"server_type" => ~"domain"})),
+    ?errh(T(#{~"host_type" => ~"type1"})).
+
+check_mod_filter_recipient_conditions(P, T) ->
+    check_mod_filter_jid_conditions(P, T),
+    ?cfgh(P ++ [server_type], component, T(#{~"server_type" => ~"component"})),
+    ?cfgh(P ++ [host_type], ~"type1", T(#{~"host_type" => ~"type1"})),
+    ?errh(T(#{~"server_type" => ~"unknown"})),
+    ?errh(T(#{~"host_type" => ~""})).
+
+check_mod_filter_jid_conditions(P, T) ->
+    ?cfgh(P ++ [user], ~"gateway_12", T(#{~"user" => ~"gateway_12"})),
+    ?cfgh(P ++ [server], ~"example.com", T(#{~"server" => ~"example.com"})),
+    ?cfgh(P ++ [resource], ~"phone", T(#{~"resource" => ~"phone"})),
+    ?cfgh(P ++ [user_regexp], ~"^gateway_[0-9]+$", T(#{~"user_regexp" => ~"^gateway_[0-9]+$"})),
+    ?cfgh(P ++ [server_regexp], ~"^example[.]com$", T(#{~"server_regexp" => ~"^example[.]com$"})),
+    ?cfgh(P ++ [resource_regexp], ~"^phone$", T(#{~"resource_regexp" => ~"^phone$"})),
+    ?errh(T(#{~"user" => 1})),
+    ?errh(T(#{~"server" => 1})),
+    ?errh(T(#{~"resource" => 1})),
+    ?errh([#{reason := invalid_regexp}], T(#{~"user_regexp" => ~"["})),
+    ?errh([#{reason := invalid_regexp}], T(#{~"server_regexp" => ~"["})),
+    ?errh([#{reason := invalid_regexp}], T(#{~"resource_regexp" => ~"["})).
 
 mod_inbox(_Config) ->
     check_module_defaults(mod_inbox),
