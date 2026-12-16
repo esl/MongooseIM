@@ -49,7 +49,7 @@
 -import(mongoose_rdbms, [prepare/4, execute_successfully/3, sql_transaction/2]).
 
 -define(SELECT_INVITE(Where),
-        <<"SELECT host, token, username, invitee, type, account_name, expires, created_at FROM invites WHERE "Where>>).
+        <<"SELECT lserver, token, luser, invitee, type, account_name, expires, created_at FROM invites WHERE "Where>>).
 
 -spec start(mongooseim:host_type(), gen_mod:module_opts()) -> ok.
 start(HostType, _Opts) ->
@@ -62,42 +62,42 @@ stop(_HostType) ->
 
 prepare_queries(_HostType) ->
     prepare(invites_cleanup_expired, invites,
-            [host, expires],
-            <<"DELETE FROM invites WHERE host = ? AND expires < ?">>),
-    prepare(invites_create_invite, invites, [token, username, host, type, created_at, expires, account_name],
-            <<"INSERT INTO invites (token, username, host, type, created_at, expires, account_name)"
+            [lserver, expires],
+            <<"DELETE FROM invites WHERE lserver = ? AND expires < ?">>),
+    prepare(invites_create_invite, invites, [token, luser, lserver, type, created_at, expires, account_name],
+            <<"INSERT INTO invites (token, luser, lserver, type, created_at, expires, account_name)"
               " VALUES (?, ?, ?, ?, ?, ?, ?)">>),
-    prepare(invites_delete_invite_by_token, invites, [host, token],
-           <<"DELETE FROM invites WHERE host = ? AND token = ?">>),
-    prepare(invites_expire_invite_by_token, invites, [host, token],
-           <<"UPDATE invites SET expires = '1970-01-01 00:00:01' WHERE host = ? AND token = ?">>),
-    prepare(invites_expire_tokens, invites, [host, username, expires],
-           <<"UPDATE invites SET expires = '1970-01-01 00:00:01' WHERE host = ? AND username = ?"
+    prepare(invites_delete_invite_by_token, invites, [lserver, token],
+           <<"DELETE FROM invites WHERE lserver = ? AND token = ?">>),
+    prepare(invites_expire_invite_by_token, invites, [lserver, token],
+           <<"UPDATE invites SET expires = '1970-01-01 00:00:01' WHERE lserver = ? AND token = ?">>),
+    prepare(invites_expire_tokens, invites, [lserver, luser, expires],
+           <<"UPDATE invites SET expires = '1970-01-01 00:00:01' WHERE lserver = ? AND luser = ?"
              " AND expires > ? AND type != 'R'">>),
-    prepare(invites_get_invite, invites, [host, token],
-           ?SELECT_INVITE("host = ? AND token = ?")),
-    prepare(invites_get_invite_by_invitee, invites, [host, invitee, account_name],
+    prepare(invites_get_invite, invites, [lserver, token],
+           ?SELECT_INVITE("lserver = ? AND token = ?")),
+    prepare(invites_get_invite_by_invitee, invites, [lserver, invitee, account_name],
            ?SELECT_INVITE(
-              "host = ? AND (type != 'R' AND type != 'T' AND invitee = ? OR "
+              "lserver = ? AND (type != 'R' AND type != 'T' AND invitee = ? OR "
               "type = 'R' AND account_name = ?)")),
-    prepare(invites_get_invites, invites, [host, username],
-            ?SELECT_INVITE("host = ? AND username = ?")),
-    prepare(invites_is_reserved, invites, [host, token, account_name, expires],
-           <<"SELECT COUNT(*) FROM invites WHERE host = ? AND token != ? AND account_name = ?"
+    prepare(invites_get_invites, invites, [lserver, luser],
+            ?SELECT_INVITE("lserver = ? AND luser = ?")),
+    prepare(invites_is_reserved, invites, [lserver, token, account_name, expires],
+           <<"SELECT COUNT(*) FROM invites WHERE lserver = ? AND token != ? AND account_name = ?"
              " AND invitee = '' AND expires > ?">>),
-    prepare(invites_is_token_valid, invites, [host, token, expires, username, username],
-           <<"SELECT token FROM invites WHERE host = ? AND token = ? AND invitee = '' and expires > ?"
-             " AND (? = '' OR username = ?)">>),
-    prepare(invites_list_invites, invites, [host],
-            ?SELECT_INVITE("host = ?")),
-    prepare(invites_remove_user, invites, [host, username],
-           <<"DELETE FROM invites WHERE host = ? AND username = ?">>),
-    prepare(invites_set_invitee, invites, [invitee, account_name, account_name, host, token, account_name],
+    prepare(invites_is_token_valid, invites, [lserver, token, expires, luser, luser],
+           <<"SELECT token FROM invites WHERE lserver = ? AND token = ? AND invitee = '' and expires > ?"
+             " AND (? = '' OR luser = ?)">>),
+    prepare(invites_list_invites, invites, [lserver],
+            ?SELECT_INVITE("lserver = ?")),
+    prepare(invites_remove_user, invites, [lserver, luser],
+           <<"DELETE FROM invites WHERE lserver = ? AND luser = ?">>),
+    prepare(invites_set_invitee, invites, [invitee, account_name, account_name, lserver, token, account_name],
            <<"UPDATE invites SET invitee = ?, account_name ="
              " CASE WHEN ? = '' THEN account_name ELSE ? END"
-             " WHERE host = ? AND token = ? AND invitee = '' AND (type != 'R' OR account_name = '' OR ? = '')">>),
+             " WHERE lserver = ? AND token = ? AND invitee = '' AND (type != 'R' OR account_name = '' OR ? = '')">>),
     prepare(invites_clear_all, invites, [], <<"DELETE FROM invites">>),
-    prepare(invites_remove_domain, invites, [domain], <<"DELETE FROM invites WHERE host = ?">>),
+    prepare(invites_remove_domain, invites, [domain], <<"DELETE FROM invites WHERE lserver = ?">>),
     ok.
 
 cleanup_expired(HostType, Domain) ->
