@@ -643,15 +643,14 @@ invites_removal(Config) ->
     escalus_fresh:story(
       Config, [{alice, 1}],
       fun(Alice) ->
-              HostType = host_type(),
               Domain = domain(),
               User = escalus_client:username(Alice),
               invites_helper:create_account_invite(Domain),
               invites_helper:create_roster_invite({User, Domain}),
               invites_helper:create_reset_token(Domain, User),
-              ?assertEqual(3, length(rpc(mim(), mod_invites_rdbms, list_invites, [HostType, Domain]))),
+              ?assertEqual(3, length(invites_helper:list_invites(Domain))),
               run_remove_domain(),
-              ?assertEqual(0, length(rpc(mim(), mod_invites_rdbms, list_invites, [HostType, Domain])))
+              ?assertEqual(0, length(invites_helper:list_invites(Domain)))
     end).
 
 removal_stops_if_handler_fails(Config0) ->

@@ -21,7 +21,8 @@
 -import(invites_helper, [create_account_invite/1,
                          create_account_invite/3,
                          create_reset_token/2,
-                         create_roster_invite/1]).
+                         create_roster_invite/1,
+                         list_invites/1]).
 
 -define(match(Guard, Expr), ?assertMatch(Guard, Expr)).
 -define(MAX_INVITES, 5).
@@ -45,7 +46,8 @@
 
 all() ->
     [{group, create_account_allowed},
-     {group, create_account_not_allowed}].
+     {group, create_account_not_allowed},
+     {group, check_domain_isolation}].
 
 groups() ->
     [{create_account_allowed, [parallel],
@@ -74,7 +76,24 @@ groups() ->
        ibr_roster_invite_not_allowed,
        reset_token
       ]
-     }].
+     },
+    {check_domain_isolation, [sequence],
+     maybe_check_domain_isolation(
+       [pars_rejected,
+        reserved_not_blocked_on_other_domain,
+        list_invites_not_mixed,
+        delete_by_token_not_found
+       ])}].
+
+% elp:ignore W0008 (unreachable_test)
+maybe_check_domain_isolation(Tests) ->
+    try distributed_helper:get_or_fail({hosts, mim, dynamic_domains}) of
+        _Domains ->
+            Tests
+    catch
+        _:_ ->
+            []
+    end.
 
 suite() ->
     require_rpc_nodes([mim]) ++
@@ -122,7 +141,15 @@ init_per_group(create_account_not_allowed, Config) ->
     dynamic_modules:ensure_modules(domain_helper:host_type(), [{mod_invites, ModInvitesConfig},
                                                                {mod_register, ModRegisterConfig}]),
     rpc(mim(), mod_invites_backend, clear_all, [domain_helper:host_type()]),
-    [{create_account_allowed, false} | Config].
+    [{create_account_allowed, false} | Config];
+init_per_group(check_domain_isolation, Config) ->
+    ModInvitesConfig = default_mod_invites_config(),
+    ModRegisterConfig = maps:merge(default_mod_config(mod_register),
+                                   #{access => admin}),
+    dynamic_modules:ensure_modules(domain_helper:host_type(), [{mod_invites, ModInvitesConfig},
+                                                               {mod_register, ModRegisterConfig}]),
+    rpc(mim(), mod_invites_backend, clear_all, [domain_helper:host_type()]),
+    Config.
 
 end_per_group(_Group, Config) ->
     escalus_fresh:clean(),
@@ -578,6 +605,42 @@ reset_token(Config) ->
     ?match(false, is_token_valid(Server, Token)),
 
     delete_tokens(Server, [Token]).
+
+%%--------------------------------------------------------------------
+%% Check Domain Isolation
+%%--------------------------------------------------------------------
+
+% elp:ignore W0008 (unreachable_test)
+pars_rejected(Config) ->
+    Alice = fresh_client_with_stream(Config, alice),
+    #invite_token{token = Token} = create_account_invite(domain_helper:secondary_domain()),
+    escalus:assert(
+      is_iq_error,
+      send_pars(Alice, Token)
+     ),
+    delete_tokens(domain_helper:secondary_domain(), [Token]).
+
+% elp:ignore W0008 (unreachable_test)
+reserved_not_blocked_on_other_domain(_Config) ->
+    #invite_token{token = Token} = create_account_invite(domain_helper:domain(), <<"foo">>, false),
+    #invite_token{token = SecondaryToken} = create_account_invite(domain_helper:secondary_domain(), <<"foo">>, false),
+    delete_tokens(domain_helper:domain(), [Token]),
+    delete_tokens(domain_helper:secondary_domain(), [SecondaryToken]).
+
+% elp:ignore W0008 (unreachable_test)
+list_invites_not_mixed(_Config) ->
+    #invite_token{token = Token} = create_account_invite(domain_helper:domain()),
+    #invite_token{token = SecondaryToken} = create_account_invite(domain_helper:secondary_domain()),
+    ?match([#invite_token{token = Token}], list_invites(domain_helper:domain())),
+    ?match([#invite_token{token = SecondaryToken}], list_invites(domain_helper:secondary_domain())),
+    delete_tokens(domain_helper:domain(), [Token]),
+    delete_tokens(domain_helper:secondary_domain(), [SecondaryToken]).
+
+% elp:ignore W0008 (unreachable_test)
+delete_by_token_not_found(_Config) ->
+    #invite_token{token = Token} = create_account_invite(domain_helper:domain()),
+    ?match({error, not_found}, invites_helper:delete_invite_by_token(domain_helper:secondary_domain(), Token)),
+    ?match({error, not_found}, invites_helper:expire_invite_by_token(domain_helper:secondary_domain(), Token)).
 
 %%--------------------------------------------------------------------
 %% helpers
