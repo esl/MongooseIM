@@ -396,8 +396,12 @@ disco_local_features(Acc = #{node := Ns, from_jid := From}, _, #{host_type := Ho
         allow ?=
             case Ns of
                 ?NS_INVITE_CREATE_ACCOUNT ->
-                    Access = gen_mod:get_module_opt(HostType, ?MODULE, access_create_account),
-                    acl:match_rule(HostType, Access, From);
+                    case gen_mod:get_module_opt(HostType, ?MODULE, access_create_account, none) of
+                        none ->
+                            deny;
+                        Access ->
+                            acl:match_rule(HostType, Access, From)
+                    end;
                 ?NS_INVITE_INVITE ->
                     allow;
                 _ ->
@@ -596,7 +600,7 @@ is_not_max_invites_exceeded_t(HostType, Inviter) ->
 get_max_invites(_, {<<>>, _Server}) ->
     infinity;
 get_max_invites(HostType, {User, Server}) ->
-    case {gen_mod:get_module_opt(HostType, ?MODULE, max_invites),
+    case {gen_mod:get_module_opt(HostType, ?MODULE, max_invites, ?DEFAULT_MAX_INVITES),
           acl:match_rule(HostType, admin, jid:make_bare(User, Server))}
     of
         {infinity, _} ->
@@ -711,7 +715,7 @@ invite_token_t(HostType, Type, {_User, Host} = Inviter, AccountName0) ->
     maybe_throw(check_overuse_t(HostType, Type, Inviter)),
     Token = p1_rand:get_alphanum_string(?DEFAULT_TOKEN_LENGTH),
     AccountName = maybe_throw(check_account_name_t(HostType, jid:nodeprep(AccountName0), Host)),
-    ExpireSeconds = gen_mod:get_module_opt(HostType, ?MODULE, token_expire_seconds),
+    ExpireSeconds = gen_mod:get_module_opt(HostType, ?MODULE, token_expire_seconds, ?DEFAULT_TOKEN_EXPIRE_SECONDS),
     set_token_expires(#invite_token{token = Token,
                                     inviter = Inviter,
                                     type = Type,
@@ -737,7 +741,7 @@ reset_token(HostType, User, Host) ->
                                         inviter = {<<>>, Host},
                                         type = reset_token,
                                         account_name = User},
-                          gen_mod:get_module_opt(HostType, ?MODULE, token_expire_seconds))
+                          gen_mod:get_module_opt(HostType, ?MODULE, token_expire_seconds, ?DEFAULT_TOKEN_EXPIRE_SECONDS))
     end.
 
 token_uri(HostType,
@@ -818,7 +822,7 @@ check(Check, Args, Fun, Else) ->
 
 -spec create_account_allowed(HostType :: binary(), User :: jid:jid()) -> ok | {error, not_allowed}.
 create_account_allowed(HostType, User) ->
-    case gen_mod:get_module_opt(HostType, ?MODULE, access_create_account) of
+    case gen_mod:get_module_opt(HostType, ?MODULE, access_create_account, none) of
         none ->
             {error, not_allowed};
         Access ->

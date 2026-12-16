@@ -31,7 +31,7 @@
 
 -spec stream_feature_register([#xmlel{}], binary()) -> [#xmlel{}].
 stream_feature_register(Acc, HostType) ->
-    case gen_mod:get_module_opt(HostType, mod_invites, access_create_account) of
+    case gen_mod:get_module_opt(HostType, mod_invites, access_create_account, none) of
         none ->
             Acc;
         _ ->
