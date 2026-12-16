@@ -673,3 +673,28 @@ CREATE TABLE blocklist (
     reason TEXT,
     PRIMARY KEY (luser, lserver)
 );
+
+-- Scheduled Messages
+-- Module: mod_scheduled_messages
+CREATE TABLE scheduled_messages (
+    id VARCHAR(250) NOT NULL,
+    host_type VARCHAR(250) NOT NULL,
+    user_jid VARCHAR(250) NOT NULL,
+    conversation VARCHAR(250) NOT NULL,
+    send_at BIGINT NOT NULL,
+    stanza TEXT,
+    status VARCHAR(32) NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    error TEXT,
+    claimed_by VARCHAR(250),
+    claimed_at BIGINT,
+    sent_message_id VARCHAR(250),
+    created_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL,
+    PRIMARY KEY (id),
+    INDEX i_scheduled_messages_user_status (user_jid, status, send_at),
+    INDEX i_scheduled_messages_due (host_type, status, send_at),
+    INDEX i_scheduled_messages_sending (status, claimed_at),
+    INDEX i_scheduled_messages_purge (status, updated_at)
+) CHARACTER SET utf8mb4
+  ROW_FORMAT=DYNAMIC;
