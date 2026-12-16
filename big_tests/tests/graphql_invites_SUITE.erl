@@ -17,7 +17,7 @@
 %-include_lib("jid/include/jid.hrl").
 -include("../../include/mod_invites.hrl").
 
--define(NONEXISTING_DOMAIN, <<"abc@abc">>).
+-define(NONEXISTING_DOMAIN, <<"inexistantdomain.local">>).
 
 suite() ->
     distributed_helper:require_rpc_nodes([mim]) ++ escalus:suite().
@@ -329,14 +329,14 @@ expire_invite(Domain, Token, Config) ->
     execute_command(<<"expireInviteByToken">>, Args, Config).
 
 expire_invites(Domain, Username, Config) ->
-    Args = #{domain => Domain, username => Username},
+    Args = #{user => jid:to_bare_binary(jid:make_bare(Username, Domain))},
     execute_command(<<"expireInvites">>, Args, Config).
 
 cleanup_expired(Domain, Config) ->
     execute_command(<<"cleanupExpired">>, domain_arg(Domain), Config).
 
 generate_reset_token(Domain, Username, Config) ->
-    Args = #{domain => Domain, username => Username},
+    Args = #{user => jid:to_bare_binary(jid:make_bare(Username, Domain))},
     execute_command(<<"generateResetToken">>, Args, Config).
 
 % elp:ignore W0008 (unreachable_test)

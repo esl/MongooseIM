@@ -7,6 +7,7 @@
 -ignore_xref([execute/4]).
 
 -include("../mongoose_graphql_types.hrl").
+-include("mod_invites.hrl").
 
 -import(mongoose_graphql_helper, [make_error/2, format_result/2]).
 
@@ -29,8 +30,8 @@ cleanup_expired(#{<<"domain">> := Domain} = Args) ->
 delete_invite_by_token(#{<<"domain">> := Domain, <<"token">> := Token} = Args) ->
     handle_cmd_result(mod_invites_api:delete_invite_by_token(Domain, Token), Args).
 
-expire_invites(#{<<"domain">> := Domain, <<"username">> := Username} = Args) ->
-    handle_cmd_result(mod_invites_api:expire_invites(Domain, Username), Args).
+expire_invites(#{<<"user">> := User} = Args) ->
+    handle_cmd_result(mod_invites_api:expire_invites(User), Args).
 
 expire_invite_by_token(#{<<"domain">> := Domain, <<"token">> := Token} = Args) ->
     handle_cmd_result(mod_invites_api:expire_invite_by_token(Domain, Token), Args).
@@ -40,8 +41,8 @@ generate_invite(#{<<"domain">> := Domain, <<"username">> := Username0} = Args) -
     Username = null_to_bin(Username0),
     handle_invite_result(mod_invites_api:generate_invite(Domain, Username), Args).
 
-generate_reset_token(#{<<"domain">> := Domain, <<"username">> := Username} = Args) ->
-    handle_invite_result(mod_invites_api:generate_reset_token(Domain, Username), Args).
+generate_reset_token(#{<<"user">> := User} = Args) ->
+    handle_invite_result(mod_invites_api:generate_reset_token(User), Args).
 
 null_to_bin(null) -> <<>>;
 null_to_bin(Bin) when is_binary(Bin) -> Bin.
@@ -55,6 +56,6 @@ handle_cmd_result(Result, _) ->
 
 handle_invite_result({error, Error}, Context) ->
     make_error(Error, Context);
-handle_invite_result(Invite, #{<<"domain">> := Domain}) ->
+handle_invite_result(#invite_token{inviter = {_, Domain}} = Invite, _Context) ->
     {ok, HostType} = mongoose_domain_api:get_domain_host_type(Domain),
-    {ok, mod_invites_api:format_invite(HostType, Domain, Invite)}.
+    {ok, mod_invites_api:format_invite(HostType, Invite)}.

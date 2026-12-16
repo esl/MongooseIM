@@ -15,16 +15,16 @@ type InvitesAdminMutation @protected @use(modules: ["mod_invites"]) {
     @protected(type: DOMAIN, args: ["domain"]) @use(args: ["domain"])
 
   "Expire all tokens for a given user account, this way they can't be used anymore."
-  expireInvites(domain: DomainName!, username: String!): Int
-    @protected(type: DOMAIN, args: ["domain"]) @use(args: ["domain"])
+  expireInvites(user: JID!): Int
+    @protected(type: DOMAIN, args: ["user"]) @use(args: ["user"])
 
   "Expire a specific invite by associated token."
   expireInviteByToken(domain: DomainName!, token: String!): Boolean
     @protected(type: DOMAIN, args: ["domain"]) @use(args: ["domain"])
 
   "Generate a reset token for a user account, it can be used to reset a lost password."
-  generateResetToken(domain: DomainName!, username: String!): Invite
-    @protected(type: DOMAIN, args: ["domain"]) @use(args: ["domain"])
+  generateResetToken(user: JID!): Invite
+    @protected(type: DOMAIN, args: ["user"]) @use(args: ["user"])
 }
 
 """

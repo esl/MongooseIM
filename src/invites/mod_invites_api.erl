@@ -4,14 +4,15 @@
 -export([cleanup_expired/1,
          delete_invite_by_token/2,
          expire_invite_by_token/2,
-         expire_invites/2,
+         expire_invites/1,
          generate_invite/2,
-         generate_reset_token/2,
+         generate_reset_token/1,
          list_invites/1]).
 
--export([format_invite/3]).
+-export([format_invite/2]).
 
 -include("mod_invites.hrl").
+-include("jlib.hrl").
 
 -type cmd_error() :: {error, {atom(), iodata()}}.
 
@@ -35,8 +36,8 @@ cleanup_expired(Domain) ->
 delete_invite_by_token(Domain, Token) ->
     ?with_host_type(mod_invites_backend:delete_invite_by_token(HostType, Domain, Token)).
 
--spec expire_invites(binary(), binary()) -> non_neg_integer() | cmd_error().
-expire_invites(Domain, User) ->
+-spec expire_invites(jid:jid()) -> non_neg_integer() | cmd_error().
+expire_invites(#jid{luser = User, lserver = Domain}) ->
     ?with_host_type(mod_invites_backend:expire_tokens(HostType, Domain, User)).
 
 -spec expire_invite_by_token(binary(), binary()) -> ok | cmd_error().
@@ -44,11 +45,11 @@ expire_invite_by_token(Domain, Token) ->
     ?with_host_type(mod_invites_backend:expire_invite_by_token(HostType, Domain, Token)).
 
 -spec generate_invite(binary(), binary()) -> mod_invites:invite_token() | cmd_error().
-generate_invite(Domain, User) ->
-    ?with_host_type(mod_invites:create_account_invite(HostType, {<<>>, Domain}, User, false)).
+generate_invite(Domain, AccountName) ->
+    ?with_host_type(mod_invites:create_account_invite(HostType, {<<>>, Domain}, AccountName, false)).
 
--spec generate_reset_token(binary(), binary()) -> mod_invites:invite_token() | cmd_error().
-generate_reset_token(Domain, User) ->
+-spec generate_reset_token(jid:jid()) -> mod_invites:invite_token() | cmd_error().
+generate_reset_token(#jid{luser = User, lserver = Domain}) ->
     ?with_host_type(mod_invites:create_reset_token(HostType, User, Domain)).
 
 -spec list_invites(Domain :: binary()) -> [mod_invites:invite_token()] | cmd_error().
@@ -88,9 +89,9 @@ pretty_format_command_error(account_name_invalid) ->
 pretty_format_command_error(Reason) ->
     lists:flatten(io_lib:format("command failed with reason: ~p", [Reason])).
 
-format_invite(HostType, Host,
+format_invite(HostType,
               #invite_token{token = Token,
-                            inviter = Inviter = {InviteUser, InviteServer},
+                            inviter = Inviter = {User, Domain},
                             invitee = Invitee,
                             created_at = CreatedAt,
                             expires = Expires,
@@ -102,9 +103,9 @@ format_invite(HostType, Host,
       <<"created_at">> => mod_invites:encode_datetime(CreatedAt),
       <<"expires">> => mod_invites:encode_datetime(Expires),
       <<"type">> => Type,
-      <<"inviter">> => jid:to_binary(jid:make_bare(InviteUser, InviteServer)),
+      <<"inviter">> => jid:to_binary(jid:make_bare(User, Domain)),
       <<"invitee">> => Invitee,
       <<"account_name">> => AccountName,
       <<"token_uri">> => mod_invites:token_uri(HostType, Invite),
-      <<"landing_page">> => mod_invites:landing_page(HostType, Host, Invite)
+      <<"landing_page">> => mod_invites:landing_page(HostType, Domain, Invite)
      }.
