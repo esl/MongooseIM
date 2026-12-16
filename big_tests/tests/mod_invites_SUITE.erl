@@ -125,8 +125,7 @@ init_per_group(create_account_allowed, Config) ->
     ModInvitesConfig = maps:merge(
                          default_mod_invites_config(),
                          #{access_create_account => register,
-                           max_invites => ?MAX_INVITES,
-                           landing_page => <<"http://{{host}}:5280/invites/{{invite.token}}">>
+                           max_invites => ?MAX_INVITES
                           }),
     ModRegisterConfig = maps:merge(default_mod_config(mod_register),
                                    #{access => admin}),

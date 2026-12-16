@@ -106,6 +106,5 @@ format_invite(HostType,
       <<"inviter">> => jid:to_binary(jid:make_bare(User, Domain)),
       <<"invitee">> => Invitee,
       <<"account_name">> => AccountName,
-      <<"token_uri">> => mod_invites:token_uri(HostType, Invite),
-      <<"landing_page">> => mod_invites:landing_page(HostType, Domain, Invite)
+      <<"token_uri">> => mod_invites:token_uri(HostType, Invite)
      }.
