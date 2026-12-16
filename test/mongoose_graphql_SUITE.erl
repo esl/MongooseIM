@@ -71,7 +71,8 @@ operations() ->
      multiple_operations_with_invalid_op_name,
      multiple_named_operations,
      multiple_named_operations_with_op_name,
-     multiple_named_operations_with_invalid_op_name].
+     multiple_named_operations_with_invalid_op_name,
+     fragment_without_operation].
 
 protected_graphql() ->
     [auth_can_execute_protected_query,
@@ -108,6 +109,7 @@ permissions() ->
      check_field_permissions,
      check_child_object_permissions,
      check_child_object_field_permissions,
+     check_fragment_permissions_with_operation_name,
      check_fragment_permissions,
      check_interface_permissions,
      check_interface_field_permissions,
@@ -182,9 +184,15 @@ common_tests() ->
      listener_reply_with_parsing_error,
      listener_reply_with_type_check_error,
      listener_reply_with_validation_error,
+     listener_empty_operation_name_error,
+     listener_get_empty_operation_name,
+     listener_invalid_operation_name_error,
+     listener_null_operation_name,
+     listener_ambiguous_operation_error,
      listener_unauth_cannot_access_protected_types,
      listener_unauth_can_access_unprotected_types,
-     listener_can_execute_query_with_variables].
+     listener_can_execute_query_with_variables,
+     listener_can_execute_operation_with_fragment].
 
 init_per_suite(Config) ->
     %% Register atoms for `binary_to_existing_atom`
@@ -294,6 +302,7 @@ init_per_testcase(C, Config) when C =:= check_object_permissions;
                                   C =:= check_field_permissions;
                                   C =:= check_child_object_permissions;
                                   C =:= check_child_object_field_permissions;
+                                  C =:= check_fragment_permissions_with_operation_name;
                                   C =:= check_fragment_permissions;
                                   C =:= check_interface_permissions;
                                   C =:= check_interface_field_permissions;
@@ -322,6 +331,7 @@ init_per_testcase(C, Config) when C =:= single_operation;
                                   C =:= multiple_named_operations;
                                   C =:= multiple_named_operations_with_op_name;
                                   C =:= multiple_named_operations_with_invalid_op_name;
+                                  C =:= fragment_without_operation;
                                   C =:= use_dir_module_not_loaded;
                                   C =:= use_dir_all_modules_loaded;
                                   C =:= use_dir_module_and_service_not_loaded;
@@ -522,10 +532,7 @@ multiple_named_operations(Config) ->
             "query B($domain: String!) { catA { command(domain: $domain) } }">>,
     Req = request(undefined, Doc, true, #{<<"domain">> => <<"localhost">>}),
     Res = mongoose_graphql:execute(Ep, Req),
-    ?assertEqual({ok, #{errors => [#{extensions => #{code => more_than_one_operation},
-                                     message => <<"Error in execution: more_than_one_operation">>,
-                                     path => []}]}},
-                 Res).
+    ?assertEqual({error, make_error([], execute, more_than_one_operation)}, Res).
 
 multiple_named_operations_with_op_name(Config) ->
     Ep = ?config(endpoint, Config),
@@ -547,6 +554,13 @@ multiple_named_operations_with_invalid_op_name(Config) ->
     Req = request(<<"Invalid">>, Doc, true, #{<<"domain">> => <<"localhost">>}),
     Res = mongoose_graphql:execute(Ep, Req),
     ?assertEqual({error, make_error([], type_check, {operation_not_found, <<"Invalid">>})}, Res).
+
+fragment_without_operation(Config) ->
+    Ep = ?config(endpoint, Config),
+    Doc = ~"fragment F on Category { command(domain: \"localhost\") }",
+    Req = request(undefined, Doc, true, #{}),
+    Res = mongoose_graphql:execute(Ep, Req),
+    ?assertEqual({error, make_error([], execute, operation_not_found)}, Res).
 
 %% Protected graphql
 
@@ -664,12 +678,14 @@ check_child_object_field_permissions(Config) ->
     ?assertPermissionsSuccess(Config, Doc),
     ?assertPermissionsFailed(Config, FDoc).
 
+check_fragment_permissions_with_operation_name(Config) ->
+    check_fragment_permissions([{op, ~"Q1"} | Config]).
+
 check_fragment_permissions(Config) ->
-    Config2 = [{op, <<"Q1">>} | Config],
     Doc = <<"query Q1{ obj { ...body } } fragment body on Object { name field }">>,
     FDoc = <<"query Q1{ obj { ...body } } fragment body on Object { name field protectedField }">>,
-    ?assertPermissionsSuccess(Config2, Doc),
-    ?assertPermissionsFailed(Config2, FDoc).
+    ?assertPermissionsSuccess(Config, Doc),
+    ?assertPermissionsFailed(Config, FDoc).
 
 check_interface_permissions(Config) ->
     Doc = <<"{ interface { name } }">>,
@@ -1018,6 +1034,43 @@ listener_reply_with_validation_error(Config) ->
     ?assertEqual({<<"400">>, <<"Bad Request">>}, Status),
     assert_code(not_unique, Data).
 
+listener_empty_operation_name_error(Config) ->
+    assert_invalid_operation_name(Config, ~"").
+
+listener_get_empty_operation_name(Config) ->
+    Ep = ?config(endpoint_addr, Config),
+    {ok, Client} = fusco:start(Ep, []),
+    Path = ~"/graphql?query=query%20Op%20%7B%20field%20%7D&operationName=",
+    Headers = [{~"Accept", ~"application/json"}],
+    {ok, {Status, _, Body, _, _}} = fusco:request(Client, Path, ~"GET", Headers, ~"", 5000),
+    fusco:disconnect(Client),
+    Data = jiffy:decode(Body, [return_maps]),
+    assert_no_permissions(no_permissions, Status, Data).
+
+listener_invalid_operation_name_error(Config) ->
+    lists:foreach(fun(Value) -> assert_invalid_operation_name(Config, Value) end,
+                  [42, true, [], #{}]).
+
+listener_null_operation_name(Config) ->
+    Ep = ?config(endpoint_addr, Config),
+    Body = #{query => ~"mutation Op { field }", operationName => null},
+    {Status, Data} = execute(Ep, Body, undefined),
+    assert_access_granted(Status, Data),
+    ?assertMatch(#{~"data" := #{~"field" := _}}, Data).
+
+listener_ambiguous_operation_error(Config) ->
+    listener_ambiguous_operation_error(Config, #{}),
+    listener_ambiguous_operation_error(Config, #{operationName => null}).
+
+listener_ambiguous_operation_error(Config, BodyArgs) ->
+    Ep = ?config(endpoint_addr, Config),
+    Body = BodyArgs#{query => ~"mutation A { field } mutation B { field }"},
+    {Status, Data} = execute(Ep, Body, undefined),
+    ?assertEqual({~"400", ~"Bad Request"}, Status),
+    ?assertEqual(#{~"errors" => [#{~"extensions" => #{~"code" => ~"more_than_one_operation"},
+                                   ~"message" => ~"Error in execution: more_than_one_operation",
+                                   ~"path" => []}]}, Data).
+
 listener_can_execute_query_with_variables(Config) ->
     Ep = ?config(endpoint_addr, Config),
     Body = #{query => "mutation M1($value: String!){ id(value: $value) } query Q1{ field }",
@@ -1028,11 +1081,22 @@ listener_can_execute_query_with_variables(Config) ->
     assert_access_granted(Status, Data),
     ?assertMatch(#{<<"data">> := #{<<"id">> := <<"Hello">>}}, Data).
 
-listener_unauth_cannot_access_protected_types(Config) ->
+listener_can_execute_operation_with_fragment(Config) ->
     Ep = ?config(endpoint_addr, Config),
-    Body = #{query => "{ field }"},
+    Body = #{query => ~"mutation Op { ...F } fragment F on Mutation { field }"},
     {Status, Data} = execute(Ep, Body, undefined),
-    ?assertMatch(#{<<"errors">> := [#{<<"path">> := [<<"ROOT">>]}]}, Data),
+    assert_access_granted(Status, Data),
+    ?assertEqual(#{~"data" => #{~"field" => ~"Test field"}}, Data).
+
+listener_unauth_cannot_access_protected_types(Config) ->
+    listener_unauth_cannot_access_protected_types(Config, #{}),
+    listener_unauth_cannot_access_protected_types(Config, #{operationName => null}).
+
+listener_unauth_cannot_access_protected_types(Config, BodyArgs) ->
+    Ep = ?config(endpoint_addr, Config),
+    Body = BodyArgs#{query => ~"{ field }"},
+    {Status, Data} = execute(Ep, Body, undefined),
+    ?assertMatch(#{~"errors" := [#{~"path" := [~"ROOT"]}]}, Data),
     assert_no_permissions(no_permissions, Status, Data).
 
 listener_unauth_can_access_unprotected_types(Config) ->
@@ -1234,6 +1298,15 @@ use_dir_arg_list_module_not_loaded(Config, Doc) ->
     ?assertEqual(make_dep_error(#{not_loaded_modules => [<<"mod_b">>]}, [<<"catE">>, <<"command4">>]), Error).
 
 %% Helpers
+
+assert_invalid_operation_name(Config, Value) ->
+    Ep = ?config(endpoint_addr, Config),
+    Body = #{query => ~"mutation Op { field }", operationName => Value},
+    {Status, Data} = execute(Ep, Body, undefined),
+    ?assertEqual({~"400", ~"Bad Request"}, Status),
+    Message = ~"The operationName parameter must be a non-empty string or null",
+    ?assertEqual(#{~"errors" => [#{~"extensions" => #{~"code" => ~"invalid_operation_name"},
+                                   ~"message" => Message}]}, Data).
 
 assert_code(Code, Data) ->
     BinCode = atom_to_binary(Code),
