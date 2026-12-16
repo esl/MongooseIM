@@ -219,7 +219,10 @@ set_invitee(HostType, Fun, Domain, Token, Invitee, AccountName) ->
         end,
     case transaction(HostType, TransactionF) of
         {atomic, Res} -> Res;
-        {aborted, {badmatch, {error, _R} = Error }} -> Error
+        %% different versions of erlang return different results
+        %% https://github.com/erlang/otp/issues/10967
+        {aborted, {badmatch, {error, _R} = Error }} -> Error;
+        {aborted, {{badmatch, {error, _Res} = Error}, _}} -> Error
     end.
 
 -spec clear_all(mongooseim:host_type()) -> ok.
