@@ -21,14 +21,14 @@ An ACL which tells who's allowed to generate account creation invites. Note that
 Where to store persistent data.
 
 ### `modules.mod_invites.max_invites`
-* **Syntax:** non-negative integer or `infinity`
+* **Syntax:** positive integer or `infinity`
 * **Default:** `infinity`
 * **Example:** `max_invites = 5`
 
 Number of invites a regular account matching the `access_create_account` ACL is allowed to issue. Note that this limit does not apply to user invitations for preauthenticated roster subscriptions. If the issuing account matches the ACL there will always be a "ibr=y" suffix, indicating that account creation *might* be possible, but is not guaranteed. In case `max_invites` is exceeded, trying to register using a user invitation will fail.
 
 ### `modules.mod_invites.token_expire_seconds`
-* **Syntax:** non-negative integer or `infinity`
+* **Syntax:** positive integer or `infinity`
 * **Default:** `5 * 86400`
 * **Example:** `token_expire_seconds = 3600`
 
