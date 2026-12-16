@@ -104,7 +104,7 @@ init_per_suite(Config0) ->
     mnesia:create_schema([node()]),
     mnesia:start(),
 
-    Server = <<"localhost">>,
+    Server = domain(),
     User = <<"test">>,
 
     mongoose_config:set_opts(
@@ -133,10 +133,6 @@ init_per_suite(Config0) ->
 
     ejabberd_auth_internal:start(host_type()),
     mongoose_instrument:set_up(ejabberd_auth:instrumentation(host_type())),
-
-    meck:new(mongoose_domain_api, [no_link, passthrough]),
-    meck:expect(mongoose_domain_api, get_host_type, fun(_) -> {ok, host_type()} end),
-    meck:expect(mongoose_domain_api, get_domain_host_type, fun(_) -> {ok, host_type()} end),
 
     mongoose_modules:start(),
 
@@ -180,39 +176,39 @@ gen_invite(Config) ->
                   type = account_only,
                   account_name = <<>>} =
         mod_invites:get_invite(host_type(), Server, Token2),
-    ?match({error, user_exists}, create_invite(User, Server)),
-    ?match({error, account_name_invalid},
+    ?match({error, {<<"user_exists">>, _}}, create_invite(User, Server)),
+    ?match({error, {<<"account_name_invalid">>, _}},
            create_invite(<<"@bad_acccount_name">>, Server)),
-    ?match({error, host_unknown}, create_invite(<<"bar">>, <<"non.existant.host">>)),
+    ?match({error, {<<"domain_not_found">>, _}}, create_invite(<<"bar">>, <<"non.existant.host">>)),
 
-    ?match(2, length(unlift(mod_invites:list_invites(Server)))),
+    ?match(2, length(unlift(mod_invites_api:list_invites(Server)))),
     %% not working because unknown hostname takes precedence
     %% TooLongHostname = list_to_binary([$a || _ <- lists:seq(1, 1024)]),
     %% ?match({error, hostname_invalid}, create_invite(<<"foo">>, TooLongHostname)),
-    mod_invites:expire_invites(Server, <<>>),
-    ?match(2, mod_invites:cleanup_expired(Server)),
+    expire_invites(Server),
+    ?match(2, mod_invites_api:cleanup_expired(Server)),
     ok.
 
 expire_and_delete(Config) ->
     Server = ?config(server, Config),
     #invite_token{token = Token} = create_account_invite({<<"foo">>, Server}),
-    ?match(ok, mod_invites:expire_invite_by_token(Server, Token)),
+    ?match(ok, mod_invites_api:expire_invite_by_token(Server, Token)),
     ?match(true,
            mod_invites:is_expired(
                mod_invites:get_invite(host_type(), Server, Token))),
-    ?match(ok, mod_invites:delete_invite_by_token(Server, Token)),
-    ?match({error, "Token not found"}, mod_invites:delete_invite_by_token(Server, Token)).
+    ?match(ok, mod_invites_api:delete_invite_by_token(Server, Token)),
+    ?match({error, {<<"not_found">>, _}}, mod_invites_api:delete_invite_by_token(Server, Token)).
 
 cleanup_expired(Config) ->
     Server = ?config(server, Config),
     create_account_invite({<<"foo">>, Server}),
-    mod_invites:expire_invites(Server, <<"foo">>),
+    expire_invites(Server, <<"foo">>),
     Token = token_from_uri(element(1, create_invite(<<"foobar">>, Server))),
-    ?match(1, mod_invites:cleanup_expired(Server)),
+    ?match(1, mod_invites_api:cleanup_expired(Server)),
     ?match(#invite_token{}, mod_invites:get_invite(host_type(), Server, Token)),
-    ?match(0, mod_invites:cleanup_expired(Server)),
-    mod_invites:expire_invites(Server, <<>>),
-    ?match(1, mod_invites:cleanup_expired(Server)).
+    ?match(0, mod_invites_api:cleanup_expired(Server)),
+    expire_invites(Server),
+    ?match(1, mod_invites_api:cleanup_expired(Server)).
 
 token_valid(Config) ->
     Server = ?config(server, Config),
@@ -223,21 +219,15 @@ token_valid(Config) ->
     Inviter = {<<"foo">>, Server},
     #invite_token{token = AccountToken} = create_account_invite(Inviter),
     ?match(true, mod_invites:is_token_valid(host_type(), AccountToken, Inviter)),
-    try mod_invites:is_token_valid(host_type(), <<"madeUptoken">>, Server) of
-        break ->
-            broken
-    catch
-        _:E ->
-            ?match(not_found, E)
-    end,
+    ?match(false, mod_invites:is_token_valid(host_type(), <<"madeUptoken">>, Server)),
     ?match(false,
            mod_invites:is_token_valid(host_type(), AccountToken, {<<"someoneElse">>, Server})),
-    mod_invites:expire_invites(Server, <<"foo">>),
+    expire_invites(Server, <<"foo">>),
     ?match(false, mod_invites:is_token_valid(host_type(), AccountToken, Inviter)),
-    mod_invites:cleanup_expired(Server),
+    mod_invites_api:cleanup_expired(Server),
     remove_user(User, Server),
-    mod_invites:expire_invites(Server, <<>>),
-    ?match(1, mod_invites:cleanup_expired(Server)).
+    expire_invites(Server),
+    ?match(1, mod_invites_api:cleanup_expired(Server)).
 
 remove_user(Config) ->
     Server = ?config(server, Config),
@@ -261,18 +251,18 @@ expire_tokens(Config) ->
     #invite_token{token = RosterToken} = create_roster_invite(Inviter),
     #invite_token{token = AccountToken} = create_account_invite(Inviter),
     ?match(true, mod_invites:is_token_valid(host_type(), RosterToken, Inviter)),
-    ?match(1, mod_invites:expire_invites(Server, User)),
+    ?match(1, expire_invites(Server, User)),
     ?match(true, mod_invites:is_token_valid(host_type(), RosterToken, Inviter)),
     ?match(false, mod_invites:is_token_valid(host_type(), AccountToken, Inviter)),
-    ?match(0, mod_invites:expire_invites(Server, User)),
-    mod_invites:cleanup_expired(Server),
+    ?match(0, expire_invites(Server, User)),
+    mod_invites_api:cleanup_expired(Server),
     remove_user(User, Server).
 
 is_reserved(Config) ->
     Server = ?config(server, Config),
     Inviter = {<<"inviter">>, Server},
-    mod_invites:expire_invites(Server, <<"inviter">>),
-    mod_invites:cleanup_expired(Server),
+    expire_invites(Server, <<"inviter">>),
+    mod_invites_api:cleanup_expired(Server),
     #invite_token{token = Token} =
         mod_invites:create_account_invite(host_type(), Inviter, <<"reserved_user">>, false),
     ?match({error, reserved},
@@ -299,6 +289,9 @@ is_reserved(Config) ->
 host_type() ->
     <<"host type">>.
 
+domain() ->
+    <<"localhost">>.
+
 % elp:ignore W0008 (unreachable_test)
 unlift({ok, Res}) -> Res;
 unlift({error, _Reason} = Error) -> Error;
@@ -315,7 +308,7 @@ landing_page(_, _) ->
 
 create_invite(AccountName, Host0) ->
     Host = jid:nameprep(Host0),
-    case mod_invites:create_account_invite(host_type(), {<<>>, Host}, AccountName, false) of
+    case mod_invites_api:generate_invite(Host, AccountName) of
         {error, _Reason} = Error ->
             Error;
         #invite_token{} = Invite ->
@@ -337,3 +330,10 @@ get_invites(Inviter) ->
 remove_user(User, Server) ->
     {ok, foo} = mod_invites:remove_user(foo, #{jid => jid:make_bare(User, Server)}, #{host_type => host_type()}),
     ok.
+
+% elp:ignore W0008 (unreachable_test)
+expire_invites(Server) ->
+    expire_invites(Server, <<>>).
+
+expire_invites(Server, User) ->
+    mod_invites_api:expire_invites(jid:make_bare(User, Server)).
