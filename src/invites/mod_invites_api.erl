@@ -9,6 +9,10 @@
          generate_reset_token/2,
          list_invites/1]).
 
+-export([format_invite/3]).
+
+-include("mod_invites.hrl").
+
 -type cmd_error() :: {error, {atom(), iodata()}}.
 
 -define(with_host_type(BLOCK), with_host_type(Domain, fun(HostType) -> BLOCK end)).
@@ -83,3 +87,24 @@ pretty_format_command_error(account_name_invalid) ->
     "Username is invalid";
 pretty_format_command_error(Reason) ->
     lists:flatten(io_lib:format("command failed with reason: ~p", [Reason])).
+
+format_invite(HostType, Host,
+              #invite_token{token = Token,
+                            inviter = Inviter = {InviteUser, InviteServer},
+                            invitee = Invitee,
+                            created_at = CreatedAt,
+                            expires = Expires,
+                            type = Type,
+                            account_name = AccountName} =
+                  Invite) ->
+    #{<<"token">> => Token,
+      <<"valid">> => mod_invites:is_token_valid(HostType, Token, Inviter),
+      <<"created_at">> => mod_invites:encode_datetime(CreatedAt),
+      <<"expires">> => mod_invites:encode_datetime(Expires),
+      <<"type">> => Type,
+      <<"inviter">> => jid:to_binary(jid:make_bare(InviteUser, InviteServer)),
+      <<"invitee">> => Invitee,
+      <<"account_name">> => AccountName,
+      <<"token_uri">> => mod_invites:token_uri(HostType, Invite),
+      <<"landing_page">> => mod_invites:landing_page(HostType, Host, Invite)
+     }.

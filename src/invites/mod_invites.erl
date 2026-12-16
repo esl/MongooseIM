@@ -48,15 +48,17 @@
 
 %% helpers
 -export([create_account_allowed/2,
-         format_invite/3,
+         encode_datetime/1,
          get_invite/3,
          get_invites_tree_t/2,
+         landing_page/3,
          is_not_max_invites_exceeded/2,
          is_expired/1,
          is_reserved/4,
          is_token_valid/3,
          roster_add/4,
          set_invitee/6,
+         token_uri/2,
          transaction/2]).
 
 %% exported for testing
@@ -64,8 +66,7 @@
          create_reset_token/3,
          create_roster_invite/2,
          get_max_invites/2,
-         set_invitee/4,
-         token_uri/2
+         set_invitee/4
         ]).
 
 -ifdef(TEST).
@@ -906,24 +907,3 @@ route_presence(HostType, #jid{lserver = LFromServer} = FromJid, ToJid, Type) ->
 
 get_pars_token(Xmlel) ->
     exml_query:path(Xmlel, [{element_with_ns, <<"preauth">>, ?NS_PARS}, {attr, <<"token">>}], undefined).
-
-format_invite(HostType, Host,
-              #invite_token{token = Token,
-                            inviter = Inviter = {InviteUser, InviteServer},
-                            invitee = Invitee,
-                            created_at = CreatedAt,
-                            expires = Expires,
-                            type = Type,
-                            account_name = AccountName} =
-                  Invite) ->
-    #{<<"token">> => Token,
-      <<"valid">> => is_token_valid(HostType, Token, Inviter),
-      <<"created_at">> => encode_datetime(CreatedAt),
-      <<"expires">> => encode_datetime(Expires),
-      <<"type">> => Type,
-      <<"inviter">> => jid:to_binary(jid:make_bare(InviteUser, InviteServer)),
-      <<"invitee">> => Invitee,
-      <<"account_name">> => AccountName,
-      <<"token_uri">> => token_uri(HostType, Invite),
-      <<"landing_page">> => landing_page(HostType, Host, Invite)
-     }.
