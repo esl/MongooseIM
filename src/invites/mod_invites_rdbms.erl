@@ -174,18 +174,18 @@ remove_domain(HostType, Domain) ->
     ok.
 
 set_invitee(HostType, Fun, Domain, Token, Invitee, AccountName) ->
-    F = fun() ->
+    TransactionF = fun() ->
                 case execute_successfully(
                        HostType, invites_set_invitee,
                        [Invitee, AccountName, AccountName, Domain, Token, AccountName])
                 of
                     {updated, 1} ->
-                        Fun();
+                        ok = Fun();
                     {updated, 0} ->
                         {error, conflict}
                 end
         end,
-    case sql_transaction(HostType, F) of
+    case transaction(HostType, TransactionF) of
         {atomic, Res} -> Res;
         {aborted, {badmatch, {error, _R} = Error }} -> Error
     end.

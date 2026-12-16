@@ -194,8 +194,8 @@ remove_domain(_HostType, LServer) ->
 -spec set_invitee(binary(), fun(() -> OkOrError), binary(), binary(), binary(), binary()) ->
                      OkOrError | {error, conflict}
     when OkOrError :: ok | {error, term()}.
-set_invitee(_HostType, F, Domain, Token, Invitee, AccountName) ->
-    Transaction =
+set_invitee(HostType, Fun, Domain, Token, Invitee, AccountName) ->
+    TransactionF =
         fun() ->
            case hd(mnesia:read(invite_token, Token)) of
                #invite_token{type = Type,
@@ -207,22 +207,20 @@ set_invitee(_HostType, F, Domain, Token, Invitee, AccountName) ->
                                andalso AccountName =/= <<>> ->
                    {error, conflict};
                #invite_token{inviter = {_, Domain}} = Invite ->
-                   case F() of
-                       ok ->
-                           case AccountName of
-                               <<>> ->
-                                   ok = mnesia:write(Invite#invite_token{invitee = Invitee});
-                               _ ->
-                                   ok = mnesia:write(Invite#invite_token{invitee = Invitee,
-                                                                         account_name = AccountName})
-                           end;
-                       {error, _Res} = Error ->
-                           Error
-                   end
+                   case AccountName of
+                       <<>> ->
+                           ok = mnesia:write(Invite#invite_token{invitee = Invitee});
+                       _ ->
+                           ok = mnesia:write(Invite#invite_token{invitee = Invitee,
+                                                                 account_name = AccountName})
+                   end,
+                   ok = Fun()
            end
         end,
-    {atomic, Res} = mnesia:transaction(Transaction),
-    Res.
+    case transaction(HostType, TransactionF) of
+        {atomic, Res} -> Res;
+        {aborted, {badmatch, {error, _R} = Error }} -> Error
+    end.
 
 -spec clear_all(mongooseim:host_type()) -> ok.
 clear_all(_HostType) ->

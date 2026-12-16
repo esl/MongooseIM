@@ -212,35 +212,33 @@ try_register_or_reset(Acc,
 try_register_or_reset(Acc, Invite, User, Server, Password, Source, Lang) ->
     #invite_token{token = Token} = Invite,
     HostType = mongoose_acc:host_type(Acc),
-    case {jid:nodeprep(User), not mod_invites:is_reserved(HostType, Server, Token, User)} of
-        {error, _} ->
-            {error, to_xmpp_error(invalid_jid, Lang)};
-        {_, false} ->
-            {error, to_xmpp_error(not_allowed, Lang)};
-        {_, true} ->
-            UserJid = jid:make_bare(User, Server),
-            RegF =
-                fun() ->
-                        mod_register:verify_password_and_register(
-                          HostType, UserJid, Password, Source)
-                end,
-            NewInvite =
-                #invite_token{invitee = Invitee, account_name = AccountName} =
-                    maybe_set_account_name(
-                      maybe_set_invitee(Invite, UserJid),
-                      User),
-            case mod_invites:set_invitee(HostType, RegF, Server, Token, Invitee, AccountName) of
-                ok ->
-                    Acc0 = maybe_create_mutual_subscription(Acc, NewInvite),
-                    {ok, Acc0, NewInvite};
-                {error, conflict} ->
-                    ?LOG_WARNING(#{what => try_register_or_reset_failed,
-                                   reason => conflict,
-                                   invite => NewInvite}),
-                    {error, to_xmpp_error(conflict, Lang)};
-                {error, #xmlel{} = XmlEl} ->
-                    {error, XmlEl}
-            end
+    maybe
+        true ?= jid:nodeprep(User) =/= error orelse {error, invalid_jid},
+        true ?= not mod_invites:is_reserved(HostType, Server, Token, User) orelse {error, not_allowed},
+        UserJid = jid:make_bare(User, Server),
+        RegF =
+            fun() ->
+                    mod_register:verify_password_and_register(
+                              HostType, UserJid, Password, Source)
+            end,
+        NewInvite =
+            #invite_token{invitee = Invitee, account_name = AccountName} =
+            maybe_set_account_name(
+              maybe_set_invitee(Invite, UserJid),
+              User),
+        ok ?= mod_invites:set_invitee(HostType, RegF, Server, Token, Invitee, AccountName),
+        Acc0 = maybe_create_mutual_subscription(Acc, NewInvite),
+        {ok, Acc0, NewInvite}
+    else
+        {error, conflict} ->
+            ?LOG_WARNING(#{what => try_register_or_reset_failed,
+                           reason => conflict,
+                           invite_token => Token}),
+            {error, to_xmpp_error(conflict, Lang)};
+        {error, #xmlel{} = XmlEl} ->
+            {error, XmlEl};
+        {error, Reason} ->
+            {error, to_xmpp_error(Reason, Lang)}
     end.
 
 to_xmpp_error(Why, _Lang) when Why == not_allowed; Why == invalid_password ->
