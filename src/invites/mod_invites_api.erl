@@ -20,7 +20,7 @@
 
 with_host_type(Domain, Fun) ->
     maybe
-        {ok, HostType} ?= mongoose_domain_api:get_host_type(Domain),
+        {ok, HostType} ?= mongoose_domain_api:get_domain_host_type(Domain),
         Result = Fun(HostType),
         pretty_format_command_result(Result)
     else
