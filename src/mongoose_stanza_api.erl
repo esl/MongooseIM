@@ -38,11 +38,11 @@ send_headline_message(User, From, To, Body, Subject, Origin) ->
 
 -spec send_stanza(User :: jid:jid() | undefined, exml:element(),
                   Origin :: user_api | admin_api) ->
-          {unknown_user | invalid_sender | no_sender |
+          {invalid_stanza | unknown_user | invalid_sender | no_sender |
            invalid_recipient | no_recipient, iodata()} | {ok, map()}.
 send_stanza(User, Stanza, Origin) ->
     M = #{user => User, stanza => Stanza, origin => Origin},
-    fold(M, [fun extract_from_jid/1, fun extract_to_jid/1, fun check_sender/1,
+    fold(M, [fun check_stanza/1, fun extract_from_jid/1, fun extract_to_jid/1, fun check_sender/1,
              fun get_host_type/1, fun check_user/1, fun prepare_stanza/1, fun send/1]).
 
 -spec lookup_recent_messages(User :: jid:jid(), With :: jid:jid() | undefined,
@@ -86,6 +86,12 @@ check_sender(#{user := #jid{} = User} = M) ->
     M#{from => User, check_user => false};
 check_sender(#{}) ->
     {no_sender, <<"Missing sender JID">>}.
+
+check_stanza(#{stanza := #xmlel{name = Name}} = M)
+  when Name =:= ~"message"; Name =:= ~"presence"; Name =:= ~"iq" ->
+    M;
+check_stanza(#{stanza := _}) ->
+    {invalid_stanza, ~"Only message, presence and iq stanzas are allowed"}.
 
 extract_from_jid(#{stanza := Stanza} = M) ->
     case exml_query:attr(Stanza, <<"from">>) of
