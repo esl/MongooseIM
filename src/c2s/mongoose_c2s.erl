@@ -165,7 +165,7 @@ handle_event(internal, #xmlel{name = <<"iq">>} = El, wait_for_session_establishm
             handle_foreign_packet(StateData, C2SState, El)
     end;
 handle_event(internal, #xmlel{} = El0, session_established = C2SState, StateData) ->
-    case apply_from_policy(El0, StateData#c2s_data.jid, StateData#c2s_data.listener_opts) of
+    case apply_from_policy(El0, StateData#c2s_data.jid, StateData) of
         error ->
             c2s_stream_error(StateData, mongoose_xmpp_errors:invalid_from());
         {ok, El} ->
@@ -342,21 +342,22 @@ stop_if_unhandled(_, _, {ok, _Acc}, Reason) ->
 -spec handle_stream_start(data(), exml:attrs(), stream_state()) -> fsm_res().
 handle_stream_start(S0, Attrs, StreamState) ->
     Lang = get_xml_lang(Attrs),
-    From = maybe_capture_from_jid_in_stream_start(Attrs),
+    From = maybe_capture_from_jid_in_stream_start(Attrs, S0),
     LServer = jid:nameprep(maps:get(<<"to">>, Attrs, <<>>)),
     case {StreamState,
           maps:get(<<"xmlns:stream">>, Attrs, <<>>),
           maps:get(<<"version">>, Attrs, <<>>),
           mongoose_domain_api:get_domain_host_type(LServer)} of
         {stream_start, ?NS_STREAM, ?XMPP_VERSION, {ok, HostType}} ->
-            S = S0#c2s_data{host_type = HostType, lserver = LServer, jid = From, lang = Lang},
-            stream_start_features_before_auth(S);
+            S = S0#c2s_data{host_type = HostType, lserver = LServer, lang = Lang},
+            stream_start_before_auth(From, S);
         {authenticated, ?NS_STREAM, ?XMPP_VERSION, {ok, HostType}} ->
             S = S0#c2s_data{host_type = HostType, lserver = LServer, lang = Lang},
-            stream_start_features_after_auth(S);
+            stream_start_after_auth(From, S);
         {_, ?NS_STREAM, _Pre10, {ok, HostType}} ->
             %% (http://xmpp.org/rfcs/rfc6120.html#streams-negotiation-features)
-            S = S0#c2s_data{host_type = HostType, lserver = LServer, jid = From, lang = Lang},
+            SafeFrom = error_to_undefined(From),
+            S = S0#c2s_data{host_type = HostType, lserver = LServer, jid = SafeFrom, lang = Lang},
             stream_start_error(S, mongoose_xmpp_errors:unsupported_version());
         {_, ?NS_STREAM, _, {error, not_found}} ->
             stream_start_error(S0, mongoose_xmpp_errors:host_unknown());
@@ -367,14 +368,23 @@ handle_stream_start(S0, Attrs, StreamState) ->
 %% We conditionally set the jid field before authentication if it was provided by the client in the
 %% stream-start stanza, as extensions might use this (carefully, as it hasn't been proved this is
 %% the real identity of the client!). See RFC6120#section-4.7.1
--spec maybe_capture_from_jid_in_stream_start(exml:attrs()) -> undefined | jid:jid().
-maybe_capture_from_jid_in_stream_start(#{<<"from">> := From}) ->
+-spec maybe_capture_from_jid_in_stream_start(exml:attrs(), data()) -> error | undefined | jid:jid().
+maybe_capture_from_jid_in_stream_start(#{~"from" := From}, StateData) ->
     case jid:from_binary(From) of
-        error -> undefined;
-        Jid -> Jid
+        error ->
+            case invalid_from_policy(StateData) of
+                strip -> undefined;
+                reject -> error
+            end;
+        Jid ->
+            Jid
     end;
-maybe_capture_from_jid_in_stream_start(_) ->
+maybe_capture_from_jid_in_stream_start(_, _) ->
     undefined.
+
+-spec error_to_undefined(error | undefined | jid:jid()) -> undefined | jid:jid().
+error_to_undefined(error) -> undefined;
+error_to_undefined(Value) -> Value.
 
 %% As stated in BCP47, 4.4.1:
 %% Protocols or specifications that specify limited buffer sizes for
@@ -449,10 +459,11 @@ handle_sasl_step(StateData, {failure, NewSaslAcc, Result}, Retries) ->
 handle_sasl_step(StateData, {error, NewSaslAcc, Result}, Retries) ->
     handle_sasl_error(StateData, NewSaslAcc, Result, Retries).
 
+%% 6.4.6. SASL Success: https://www.rfc-editor.org/rfc/rfc6120.html#section-6.4.6
 -spec handle_sasl_success(data(), mongoose_acc:t(), mongoose_c2s_sasl:success()) -> fsm_res().
 handle_sasl_success(StateData = #c2s_data{jid = MaybeInitialJid, info = Info}, SaslAcc,
                     #{server_out := MaybeServerOut, jid := SaslJid, auth_module := AuthMod}) ->
-    case verify_initial_jid(MaybeInitialJid, SaslJid) of
+    case verify_initial_jid(MaybeInitialJid, SaslJid, StateData) of
         true ->
             StateData1 = StateData#c2s_data{streamid = new_stream_id(), jid = SaslJid,
                                             info = maps:merge(Info, #{auth_module => AuthMod})},
@@ -464,12 +475,10 @@ handle_sasl_success(StateData = #c2s_data{jid = MaybeInitialJid, info = Info}, S
             c2s_stream_error(StateData, mongoose_xmpp_errors:invalid_from())
     end.
 
-%% 6.4.6.  SASL Success: https://www.rfc-editor.org/rfc/rfc6120.html#section-6.4.6
--spec verify_initial_jid(undefined | jid:jid(), jid:jid()) -> boolean().
-verify_initial_jid(undefined, _Jid) ->
-    true;
-verify_initial_jid(InitialJid, SaslJid) ->
-    jid:are_bare_equal(InitialJid, SaslJid).
+-spec verify_initial_jid(undefined | jid:jid(), jid:jid(), data()) -> boolean().
+verify_initial_jid(InitialJid, SaslJid, StateData) ->
+    InitialJid =:= undefined orelse jid:are_bare_equal(InitialJid, SaslJid)
+        orelse invalid_from_policy(StateData) =:= strip.
 
 -spec handle_sasl_continue(data(), mongoose_acc:t(), mongoose_c2s_sasl:continue(), retries()) -> fsm_res().
 handle_sasl_continue(StateData, SaslAcc, #{server_out := ServerOut}, Retries) ->
@@ -498,6 +507,25 @@ handle_sasl_error(StateData, _SaslAcc, #{type := Type, text := Text}, _Retries) 
 handle_sasl_abort(StateData, SaslAcc, Retries) ->
     Error = #{server_out => <<"aborted">>, maybe_username => undefined},
     handle_sasl_failure(StateData, SaslAcc, Error, Retries).
+
+-spec stream_start_before_auth(error | undefined | jid:jid(), data()) -> fsm_res().
+stream_start_before_auth(error, StateData) ->
+    %% Client cannot provide a malformed 'from' JID
+    stream_start_error(StateData#c2s_data{jid = undefined}, mongoose_xmpp_errors:invalid_from());
+stream_start_before_auth(From, StateData) ->
+    %% Server has to forget previous 'from' JID after STARTTLS
+    stream_start_features_before_auth(StateData#c2s_data{jid = From}).
+
+-spec stream_start_after_auth(error | undefined | jid:jid(), data()) -> fsm_res().
+stream_start_after_auth(error, StateData) ->
+    %% Client cannot provide a malformed 'from' JID
+    stream_start_error(StateData, mongoose_xmpp_errors:invalid_from());
+stream_start_after_auth(From, StateData = #c2s_data{jid = Jid}) ->
+    %% Check that client doesn't change user/server in its new 'from'
+    case verify_initial_jid(From, Jid, StateData) of
+        true -> stream_start_features_after_auth(StateData);
+        false -> stream_start_error(StateData, mongoose_xmpp_errors:invalid_from())
+    end.
 
 -spec stream_start_features_before_auth(data()) -> fsm_res().
 stream_start_features_before_auth(#c2s_data{sid = SID, listener_opts = LOpts} = StateData) ->
@@ -726,18 +754,21 @@ maybe_retry_state({wait_for_sasl_response, SaslAcc, Retries}) ->
 maybe_retry_state(?EXT_C2S_STATE(_) = State) ->
     State.
 
--spec apply_from_policy(exml:element(), jid:jid(), mongoose_listener:options()) ->
-    {ok, exml:element()} | error.
-apply_from_policy(El, StateJid, LOpts) ->
+-spec apply_from_policy(exml:element(), jid:jid(), data()) -> {ok, exml:element()} | error.
+apply_from_policy(El, StateJid, StateData) ->
     case verify_from(El, StateJid) of
         true ->
             {ok, El};
         false ->
-            case maps:get(invalid_from_policy, LOpts) of
+            case invalid_from_policy(StateData) of
                 reject -> error;
                 strip -> {ok, jlib:remove_attr(~"from", El)}
             end
     end.
+
+-spec invalid_from_policy(data()) -> strip | reject.
+invalid_from_policy(#c2s_data{listener_opts = #{invalid_from_policy := Policy}}) ->
+    Policy.
 
 -spec verify_from(exml:element(), jid:jid()) -> boolean().
 verify_from(El, StateJid) ->
