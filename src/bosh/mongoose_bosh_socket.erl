@@ -860,15 +860,19 @@ get_attr(Attr, Element, Default) ->
             binary_to_integer(Value)
     end.
 
--spec stream_start(binary(), binary()) -> exml_stream:start().
+-spec stream_start(undefined | binary(), binary()) -> exml_stream:start().
+stream_start(undefined, To) ->
+    stream_start(#{~"to" => To});
 stream_start(From, To) ->
+    stream_start(#{~"from" => From, ~"to" => To}).
+
+-spec stream_start(exml:attrs()) -> exml_stream:start().
+stream_start(Attrs) ->
     #xmlstreamstart{name = <<"stream:stream">>,
-                    attrs = #{<<"from">> => From,
-                              <<"to">> => To,
-                              <<"version">> => <<"1.0">>,
-                              <<"xml:lang">> => ?MYLANG,
-                              <<"xmlns">> => ?NS_CLIENT,
-                              <<"xmlns:stream">> => ?NS_STREAM}}.
+                    attrs = Attrs#{<<"version">> => <<"1.0">>,
+                                   <<"xml:lang">> => ?MYLANG,
+                                   <<"xmlns">> => ?NS_CLIENT,
+                                   <<"xmlns:stream">> => ?NS_STREAM}}.
 
 -spec bosh_wrap([any()], rid(), state()) -> {exml:element(), state()}.
 bosh_wrap(Elements, Rid, #state{} = S) ->
