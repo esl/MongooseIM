@@ -18,6 +18,7 @@
 
 all() ->
     [
+     {group, tcp},
      {group, basic},
      {group, strip_invalid_from},
      {group, backwards_compatible_session}
@@ -25,21 +26,30 @@ all() ->
 
 groups() ->
     [
+     {tcp, [parallel], [two_users_can_log_and_chat]},
      {basic, [parallel],
       [
        client_sets_stream_from_server_answers_with_to,
-       stream_from_does_not_match_sasl_jid_results_in_stream_error,
-       unexpected_from_jid_is_rejected,
+       matching_stream_from_is_accepted,
+       malformed_stream_from_is_rejected,
+       malformed_stream_from_with_unsupported_version,
+       unexpected_stream_from_is_rejected_after_sasl,
+       stream_from_is_forgotten_after_starttls,
+       malformed_stream_from_after_starttls_is_rejected,
+       malformed_stream_from_after_restart_is_rejected,
+       unexpected_stream_from_after_restart_is_rejected,
        malformed_from_jid_is_rejected,
-       two_users_can_log_and_chat,
+       unexpected_from_jid_is_rejected,
        too_big_stanza_is_rejected,
        too_big_opening_tag_is_rejected,
        message_sent_to_malformed_jid_results_in_error,
        verify_session_establishment_is_not_announced,
        invalid_resource_fails_to_log
       ]},
-     {strip_invalid_from, [parallel], [unexpected_from_jid_is_stripped,
-                                       malformed_from_jid_is_stripped]},
+     {strip_invalid_from, [parallel], [malformed_stream_from_is_stripped,
+                                       unexpected_stream_from_is_stripped,
+                                       malformed_from_jid_is_stripped,
+                                       unexpected_from_jid_is_stripped]},
      {backwards_compatible_session, [parallel],
       [
        verify_session_establishment_is_announced
@@ -72,6 +82,8 @@ init_per_group(basic, Config) ->
     configure_c2s_listener(Config3, #{backwards_compatible_session => false,
                                       max_stanza_size => ?MAX_STANZA_SIZE}),
     Config3;
+init_per_group(tcp, Config) ->
+    Config;
 init_per_group(strip_invalid_from, Config) ->
     Config1 = save_c2s_listener(Config),
     configure_c2s_listener(Config1, #{invalid_from_policy => strip}),
@@ -83,7 +95,8 @@ end_per_group(Group, Config) when Group =:= basic; Group =:= strip_invalid_from 
     escalus_fresh:clean(),
     restore_c2s_listener(Config),
     Config;
-end_per_group(backwards_compatible_session, Config) ->
+end_per_group(Group, Config) when Group =:= tcp;
+                                 Group =:= backwards_compatible_session ->
     escalus_fresh:clean(),
     Config.
 
@@ -108,31 +121,80 @@ client_sets_stream_from_server_answers_with_to(Config) ->
     ?assert(jid:are_equal(FromClient, FromServer)),
     escalus_connection:stop(Alice).
 
-stream_from_does_not_match_sasl_jid_results_in_stream_error(Config) ->
+matching_stream_from_is_accepted(Config) ->
     AliceSpec = escalus_fresh:create_fresh_user(Config, alice),
-    Alice = escalus_connection:connect(AliceSpec),
-    Server = escalus_utils:get_server(Alice),
-    escalus_client:send(Alice, stream_start(Server, <<"not_alice@", Server/binary>>)),
-    [_StreamStartAnswer, _StreamFeatures] = escalus_client:wait_for_stanzas(Alice, 2, 500),
-    try escalus_auth:auth_plain(Alice, AliceSpec) of
-        _ -> error(authentication_with_inconsistent_jid_succeeded)
-    catch
-        throw:{auth_failed, _User, AuthReply} ->
-            escalus:assert(is_stream_error, [<<"invalid-from">>, <<>>], AuthReply),
-            escalus:assert(is_stream_end, escalus_client:wait_for_stanza(Alice)),
-            true = escalus_connection:wait_for_close(Alice, timer:seconds(1))
-    end.
+    Spec = [{starttls, required} | AliceSpec],
+    Steps = [{?MODULE, set_matching_stream_from}, start_stream, stream_features,
+             maybe_use_ssl, authenticate, bind],
+    {ok, Alice, _Features} = escalus_connection:start(Spec, Steps),
+    ?assert(escalus_tcp:is_using_ssl(Alice#client.rcv_pid)),
+    escalus_connection:stop(Alice).
 
-unexpected_from_jid_is_stripped(Config) ->
-    escalus:fresh_story(Config, [{alice, 1}, {bob, 1}], fun unexpected_from_jid_is_stripped_story/2).
+malformed_stream_from_is_rejected(Config) ->
+    AliceSpec = escalus_fresh:create_fresh_user(Config, alice),
+    Steps = [{?MODULE, set_invalid_stream_from}, start_stream],
+    {ok, Alice, _Features} = escalus_connection:start(AliceSpec, Steps),
+    assert_stream_error_and_close(Alice, ~"invalid-from").
 
-unexpected_from_jid_is_stripped_story(Alice, Bob) ->
-    Body = ~"Invalid sender",
-    Stanza = escalus_stanza:chat(escalus_client:username(Alice), Bob, Body),
+malformed_stream_from_with_unsupported_version(Config) ->
+    AliceSpec = escalus_fresh:create_fresh_user(Config, alice),
+    Spec = [{stream_attrs, #{~"version" => ~"1.23456"}} | AliceSpec],
+    Steps = [{?MODULE, set_invalid_stream_from}, start_stream],
+    {ok, Alice, _Features} = escalus_connection:start(Spec, Steps),
+    assert_stream_error_and_close(Alice, ~"unsupported-version").
+
+unexpected_stream_from_is_rejected_after_sasl(Config) ->
+    AliceSpec = escalus_fresh:create_fresh_user(Config, alice),
+    Spec = [{starttls, required} | AliceSpec],
+    Steps = [{?MODULE, set_unexpected_stream_from}, start_stream, stream_features,
+             maybe_use_ssl, authenticate],
+    {error, {connection_step_failed, {{escalus_session, authenticate}, _, _}, Reason}} =
+        escalus_connection:start(Spec, Steps),
+    {auth_failed, _User, AuthReply} = Reason,
+    escalus:assert(is_stream_error, [~"invalid-from", ~""], AuthReply).
+
+stream_from_is_forgotten_after_starttls(Config) ->
+    AliceSpec = escalus_fresh:create_fresh_user(Config, alice),
+    Spec = [{starttls, required} | AliceSpec],
+
+    %% Correct the 'from' jid after STARTTLS - server forgets the initial one
+    Steps = [{?MODULE, set_unexpected_stream_from}, start_stream, stream_features,
+             {?MODULE, reset_stream_from}, maybe_use_ssl, authenticate],
+    {ok, Alice, _Features} = escalus_connection:start(Spec, Steps),
+    ?assert(escalus_tcp:is_using_ssl(Alice#client.rcv_pid)),
+    escalus_connection:stop(Alice).
+
+malformed_stream_from_after_starttls_is_rejected(Config) ->
+    AliceSpec = escalus_fresh:create_fresh_user(Config, alice),
+    Steps = [start_stream, stream_features, {?MODULE, set_invalid_stream_from},
+             {?MODULE, starttls_without_features}],
+    {ok, Alice, _Features} = escalus_connection:start(AliceSpec, Steps),
+    assert_stream_error_and_close(Alice, ~"invalid-from").
+
+malformed_stream_from_after_restart_is_rejected(Config) ->
+    stream_from_after_restart_is_rejected(Config, {?MODULE, set_invalid_stream_from}).
+
+unexpected_stream_from_after_restart_is_rejected(Config) ->
+    stream_from_after_restart_is_rejected(Config, {?MODULE, set_unexpected_stream_from}).
+
+stream_from_after_restart_is_rejected(Config, SetFrom) ->
+    AliceSpec = escalus_fresh:create_fresh_user(Config, alice),
+    Spec = [{starttls, required} | AliceSpec],
+    Steps = [start_stream, stream_features, maybe_use_ssl,
+             {?MODULE, authenticate_without_restart}, SetFrom, start_stream],
+    {ok, Alice, _Features} = escalus_connection:start(Spec, Steps),
+    assert_stream_error_and_close(Alice, ~"invalid-from").
+
+malformed_from_jid_is_rejected(Config) ->
+    escalus:fresh_story_with_config(Config, [{alice, 1}, {bob, 1}],
+                                    fun malformed_from_jid_is_rejected_story/3).
+
+malformed_from_jid_is_rejected_story(Config, Alice, Bob) ->
+    Stanza = escalus_stanza:chat(~"@invalid", Bob, ~"Invalid sender"),
     escalus_client:send(Alice, Stanza),
-    Received = escalus_client:wait_for_stanza(Bob),
-    escalus:assert(is_chat_message_from_to,
-                   [escalus_client:full_jid(Alice), escalus_client:full_jid(Bob), Body], Received).
+    escalus:assert(is_stream_error, [~"invalid-from", ~""], escalus_client:wait_for_stanza(Alice)),
+    escalus:assert(is_stream_end, escalus_client:wait_for_stanza(Alice)),
+    escalus_client:wait_for_close(Config, Alice, timer:seconds(1)).
 
 unexpected_from_jid_is_rejected(Config) ->
     escalus:fresh_story_with_config(Config, [{alice, 1}, {bob, 1}],
@@ -145,6 +207,31 @@ unexpected_from_jid_is_rejected_story(Config, Alice, Bob) ->
     escalus:assert(is_stream_end, escalus_client:wait_for_stanza(Alice)),
     escalus_client:wait_for_close(Config, Alice, timer:seconds(1)).
 
+malformed_stream_from_is_stripped(Config) ->
+    stream_from_is_stripped(Config, {?MODULE, set_invalid_stream_from}).
+
+unexpected_stream_from_is_stripped(Config) ->
+    stream_from_is_stripped(Config, {?MODULE, set_unexpected_stream_from}).
+
+stream_from_is_stripped(Config, SetFrom) ->
+    Steps = [SetFrom, start_stream, stream_features, maybe_use_ssl, authenticate, bind, session],
+    Config1 = escalus_users:update_userspec(Config, alice, connection_steps, Steps),
+    Config2 = escalus_users:update_userspec(Config1, alice, starttls, required),
+    Config3 = [{instrumentation_timestamp, instrument_helper:timestamp()} | Config2],
+    escalus:fresh_story_with_config(Config3, [{alice, 1}, {bob, 1}],
+                                    fun stream_from_is_stripped_story/3).
+
+stream_from_is_stripped_story(Config, Alice, Bob) ->
+    ?assert(escalus_tcp:is_using_ssl(Alice#client.rcv_pid)),
+    Body = ~"Authenticated sender",
+    escalus_client:send(Alice, escalus_stanza:chat_to(Bob, Body)),
+    Received = escalus_client:wait_for_stanza(Bob),
+    escalus:assert(is_chat_message_from_to,
+                   [escalus_client:full_jid(Alice), escalus_client:full_jid(Bob), Body], Received),
+    [instrument_helper:assert(Event, Label, fun(#{byte_size := Size}) -> Size > 0 end,
+                              #{min_timestamp => ?config(instrumentation_timestamp, Config)})
+     || {Event, Label} <- tls_instrumentation_events()].
+
 malformed_from_jid_is_stripped(Config) ->
     escalus:fresh_story(Config, [{alice, 1}, {bob, 1}], fun malformed_from_jid_is_stripped_story/2).
 
@@ -156,16 +243,16 @@ malformed_from_jid_is_stripped_story(Alice, Bob) ->
     escalus:assert(is_chat_message_from_to,
                    [escalus_client:full_jid(Alice), escalus_client:full_jid(Bob), Body], Received).
 
-malformed_from_jid_is_rejected(Config) ->
-    escalus:fresh_story_with_config(Config, [{alice, 1}, {bob, 1}],
-                                    fun malformed_from_jid_is_rejected_story/3).
+unexpected_from_jid_is_stripped(Config) ->
+    escalus:fresh_story(Config, [{alice, 1}, {bob, 1}], fun unexpected_from_jid_is_stripped_story/2).
 
-malformed_from_jid_is_rejected_story(Config, Alice, Bob) ->
-    Stanza = escalus_stanza:chat(~"@invalid", Bob, ~"Invalid sender"),
+unexpected_from_jid_is_stripped_story(Alice, Bob) ->
+    Body = ~"Invalid sender",
+    Stanza = escalus_stanza:chat(escalus_client:username(Alice), Bob, Body),
     escalus_client:send(Alice, Stanza),
-    escalus:assert(is_stream_error, [~"invalid-from", ~""], escalus_client:wait_for_stanza(Alice)),
-    escalus:assert(is_stream_end, escalus_client:wait_for_stanza(Alice)),
-    escalus_client:wait_for_close(Config, Alice, timer:seconds(1)).
+    Received = escalus_client:wait_for_stanza(Bob),
+    escalus:assert(is_chat_message_from_to,
+                   [escalus_client:full_jid(Alice), escalus_client:full_jid(Bob), Body], Received).
 
 two_users_can_log_and_chat(Config) ->
     escalus:fresh_story(Config,
@@ -261,6 +348,40 @@ stream_start(Server, From) ->
                              <<"xml:lang">> => <<"en">>,
                              <<"xmlns">> => <<"jabber:client">>,
                              <<"xmlns:stream">> => <<"http://etherx.jabber.org/streams">>}}.
+
+set_matching_stream_from(Client, Features) ->
+    set_stream_from(Client, Features, escalus_client:short_jid(Client)).
+
+set_invalid_stream_from(Client, Features) ->
+    set_stream_from(Client, Features, ~"@invalid").
+
+set_unexpected_stream_from(Client, Features) ->
+    set_stream_from(Client, Features, escalus_client:username(Client)).
+
+set_stream_from(Client = #client{props = Props}, Features, From) ->
+    Attrs = proplists:get_value(stream_attrs, Props, #{}),
+    NewProps = lists:keystore(stream_attrs, 1, Props, {stream_attrs, Attrs#{~"from" => From}}),
+    {Client#client{props = NewProps}, Features}.
+
+assert_stream_error_and_close(Alice, Condition) ->
+    [Error, End] = escalus_client:wait_for_stanzas(Alice, 2),
+    escalus:assert(is_stream_error, [Condition, ~""], Error),
+    escalus:assert(is_stream_end, End),
+    true = escalus_connection:wait_for_close(Alice, timer:seconds(1)).
+
+reset_stream_from(Client = #client{props = Props}, Features) ->
+    Attrs = proplists:get_value(stream_attrs, Props, #{}),
+    NewProps = lists:keystore(stream_attrs, 1, Props, {stream_attrs, maps:remove(~"from", Attrs)}),
+    {Client#client{props = NewProps}, Features}.
+
+starttls_without_features(Client, _Features) ->
+    {escalus_session:starttls(Client), []}.
+
+authenticate_without_restart(Client = #client{props = Props}, _Features) ->
+    ?assert(escalus_tcp:is_using_ssl(Client#client.rcv_pid)),
+    ok = escalus_auth:auth_plain(Client, Props),
+    escalus_connection:reset_parser(Client),
+    {Client, []}.
 
 save_c2s_listener(Config) ->
     C2SPort = ct:get_config({hosts, mim, c2s_port}),
