@@ -47,6 +47,8 @@ admin_stanza_cases() ->
      admin_send_message_to_unparsable_jid,
      admin_send_message_headline,
      admin_send_stanza,
+     admin_send_stanza_to_full_jid,
+     admin_send_non_stanza_to_full_jid,
      admin_send_unparsable_stanza,
      admin_send_stanza_from_unknown_user,
      admin_send_stanza_from_unknown_domain].
@@ -86,6 +88,8 @@ user_stanza_cases() ->
      user_send_message_headline,
      user_send_message_headline_with_spoofed_from,
      user_send_stanza,
+     user_send_stanza_to_full_jid,
+     user_send_non_stanza_to_full_jid,
      user_send_stanza_without_from_with_id,
      user_send_stanza_with_spoofed_from].
 
@@ -352,6 +356,32 @@ admin_send_stanza_story(Config, Alice, Bob) ->
     escalus:assert(is_message, StanzaIn),
     ?assertEqual(StanzaId, exml_query:attr(StanzaIn, <<"id">>)).
 
+admin_send_stanza_to_full_jid(Config) ->
+    escalus:fresh_story_with_config(Config, [{alice, 1}, {bob, 1}],
+                                    fun admin_send_stanza_to_full_jid_story/3).
+
+admin_send_stanza_to_full_jid_story(Config, Alice, Bob) ->
+    Body = ~"Hello, Bob!",
+    Stanza = escalus_stanza:from(escalus_stanza:chat_to(Bob, Body), Alice),
+    Res = send_stanza(exml:to_binary(Stanza), Config),
+    #{~"id" := StanzaId} = get_ok_value([data, stanza, sendStanza], Res),
+    assert_not_empty(StanzaId),
+    StanzaIn = escalus:wait_for_stanza(Bob),
+    escalus:assert(is_chat_message, [Body], StanzaIn),
+    ?assertEqual(StanzaId, exml_query:attr(StanzaIn, ~"id")).
+
+admin_send_non_stanza_to_full_jid(Config) ->
+    escalus:fresh_story_with_config(Config, [{alice, 1}, {bob, 1}],
+                                    fun admin_send_non_stanza_to_full_jid_story/3).
+
+admin_send_non_stanza_to_full_jid_story(Config, Alice, Bob) ->
+    Body = ~"Hello, Bob!",
+    Stanza = escalus_stanza:from(escalus_stanza:chat_to(Bob, Body), Alice),
+    NonStanza = Stanza#xmlel{name = ~"garbage"},
+    Res = send_stanza(exml:to_binary(NonStanza), Config),
+    ?assertEqual(~"invalid_stanza", get_err_code(Res)),
+    ?assertEqual([], escalus:wait_for_stanzas(Bob, 1, 200)).
+
 user_send_stanza(Config) ->
     escalus:fresh_story_with_config(Config, [{alice, 1}, {bob, 1}],
                                     fun user_send_stanza_story/3).
@@ -365,6 +395,32 @@ user_send_stanza_story(Config, Alice, Bob) ->
     StanzaIn = escalus:wait_for_stanza(Bob),
     escalus:assert(is_message, StanzaIn),
     ?assertEqual(StanzaId, exml_query:attr(StanzaIn, <<"id">>)).
+
+user_send_stanza_to_full_jid(Config) ->
+    escalus:fresh_story_with_config(Config, [{alice, 1}, {bob, 1}],
+                                    fun user_send_stanza_to_full_jid_story/3).
+
+user_send_stanza_to_full_jid_story(Config, Alice, Bob) ->
+    Body = ~"Hello, Bob!",
+    Stanza = escalus_stanza:from(escalus_stanza:chat_to(Bob, Body), Alice),
+    Res = user_send_stanza(Alice, exml:to_binary(Stanza), Config),
+    #{~"id" := StanzaId} = get_ok_value([data, stanza, sendStanza], Res),
+    assert_not_empty(StanzaId),
+    StanzaIn = escalus:wait_for_stanza(Bob),
+    escalus:assert(is_chat_message, [Body], StanzaIn),
+    ?assertEqual(StanzaId, exml_query:attr(StanzaIn, ~"id")).
+
+user_send_non_stanza_to_full_jid(Config) ->
+    escalus:fresh_story_with_config(Config, [{alice, 1}, {bob, 1}],
+                                    fun user_send_non_stanza_to_full_jid_story/3).
+
+user_send_non_stanza_to_full_jid_story(Config, Alice, Bob) ->
+    Body = ~"Hello, Bob!",
+    Stanza = escalus_stanza:from(escalus_stanza:chat_to(Bob, Body), Alice),
+    NonStanza = Stanza#xmlel{name = ~"garbage"},
+    Res = user_send_stanza(Alice, exml:to_binary(NonStanza), Config),
+    ?assertEqual(~"invalid_stanza", get_err_code(Res)),
+    ?assertEqual([], escalus:wait_for_stanzas(Bob, 1, 200)).
 
 user_send_stanza_without_from_with_id(Config) ->
     escalus:fresh_story_with_config(Config, [{alice, 1}, {bob, 1}],

@@ -15,7 +15,7 @@ type StanzaUserMutation @protected{
   sendMessage(from: JID, to: JID!, body: String!): SendStanzaPayload
   "Send a headline message to a local or remote bare or full JID"
   sendMessageHeadLine(from: JID, to: JID!, subject: String, body: String): SendStanzaPayload
-  "Send an arbitrary stanza"
+  "Send an XMPP stanza: message, presence or iq."
   sendStanza(stanza: XmlElement!): SendStanzaPayload
 }
 
