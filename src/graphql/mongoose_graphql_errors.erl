@@ -103,6 +103,8 @@ decode_err_msg(invalid_json_body) ->
     "The request JSON body is invalid";
 decode_err_msg(invalid_query_parameters) ->
     "The query string is invalid";
+decode_err_msg(invalid_operation_name) ->
+    "The operationName parameter must be a non-empty string or null";
 decode_err_msg(variables_invalid_json) ->
     "The variables' JSON is invalid".
 

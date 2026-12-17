@@ -150,14 +150,12 @@ check_auth_header(Req, State) ->
 
 gather(Req, Params) ->
     QueryDocument = document(Params),
-    case variables(Params) of
-        {ok, Vars} ->
-            Operation = operation_name(Params),
-            {ok, Req, #{document => QueryDocument,
-                        vars => Vars,
-                        operation_name => Operation}};
-        {error, Reason} ->
-            {error, Reason}
+    maybe
+        {ok, Vars} ?= variables(Params),
+        {ok, Operation} ?= operation_name(cowboy_req:method(Req), Params),
+        {ok, Req, #{document => QueryDocument,
+                    vars => Vars,
+                    operation_name => Operation}}
     end.
 
 %% Internal
@@ -268,10 +266,16 @@ variables(#{<<"variables">> := Vars}) ->
 variables(#{}) ->
     {ok, #{}}.
 
-operation_name(#{<<"operationName">> := OpName}) ->
-    OpName;
-operation_name(#{}) ->
-    undefined.
+operation_name(~"GET", #{~"operationName" := ~""}) ->
+    {ok, undefined};
+operation_name(_, #{~"operationName" := null}) ->
+    {ok, undefined};
+operation_name(_, #{~"operationName" := Value}) when is_binary(Value), Value =/= ~"" ->
+    {ok, Value};
+operation_name(_, #{~"operationName" := _}) ->
+    {error, make_error(decode, invalid_operation_name)};
+operation_name(_, #{}) ->
+    {ok, undefined}.
 
 make_error(Phase, Term) ->
     #{error_term => Term, phase => Phase}.

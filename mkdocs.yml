@@ -233,6 +233,7 @@ nav:
       - '6.9.0 to 6.10.0': 'migrations/6.9.0_6.10.0.md'
       - '6.10.0 to 6.11.0': 'migrations/6.10.0_6.11.0.md'
       - '6.11.0 to 6.12.0': 'migrations/6.11.0_6.12.0.md'
+      - '6.12.0 to 6.x.x': 'migrations/6.12.0_6.x.x.md'
       - 'MAM MUC migration helper': 'migrations/jid-from-mam-muc-script.md'
   - 'Contributions to the Ecosystem': 'Contributions.md'
   - 'MongooseIM History': 'History.md'

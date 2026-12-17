@@ -44,16 +44,16 @@ dir_handlers() ->
 process_directives(Ctx, #document{definitions = Definitions}) ->
     #{operation_name := OpName} = Ctx,
     F = fun(#op{schema = RootObject, selection_set = Set} = Op) ->
-           {RootObject2, Ctx2} = handle_object_directives(RootObject, Ctx),
-           Ctx3 =
-               Ctx2#{parent => RootObject2,
-                     definitions => Definitions,
-                     path => [op_name(OpName)]},
-           #{set := ResSet, parent := RootObject3} = process_selection_set(Set, Ctx3),
-           Op#op{schema = RootObject3, selection_set = ResSet}
+                {RootObject2, Ctx2} = handle_object_directives(RootObject, Ctx),
+                Ctx3 =
+                    Ctx2#{parent => RootObject2,
+                          definitions => Definitions,
+                          path => [op_name(OpName)]},
+                #{set := ResSet, parent := RootObject3} = process_selection_set(Set, Ctx3),
+                Op#op{schema = RootObject3, selection_set = ResSet};
+           (Other) -> Other
         end,
-    Definitions2 = process_operations(OpName, Definitions, F),
-    #document{definitions = Definitions2}.
+    #document{definitions = lists:map(F, Definitions)}.
 
 %% Internal
 
@@ -156,18 +156,6 @@ get_fragment(Id, #{definitions := Definitions}) ->
                   false
           end,
     hd(lists:filter(Fun, Definitions)).
-
-process_operations(undefined, [Op], Fun) ->
-    [Fun(Op)];
-process_operations(undefined, Ops, _Fun) ->
-    % No need to validate directives here since this request will fail later
-    % with `more_than_one_operation`
-    Ops;
-process_operations(Name, Ops, Fun) ->
-    lists:map(fun(#op{id = {name, _, N}} = Op) when N == Name -> Fun(Op);
-                 (Op) -> Op
-              end,
-              Ops).
 
 field_args_to_map(FieldArgs, Params) ->
     maps:from_list([prepare_arg(ArgName, Type, Params) || {ArgName, Type} <- FieldArgs]).
