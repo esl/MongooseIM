@@ -6,6 +6,9 @@
 -include_lib("stdlib/include/assert.hrl").
 -include_lib("exml/include/exml.hrl").
 
+-import(config_parser_helper,
+        [mod_config/2, mod_config_with_auto_backend/1, example_mod_filter_rules/0]).
+
 suite() ->
     distributed_helper:require_rpc_nodes([mim]) ++ escalus:suite().
 
@@ -28,6 +31,7 @@ whitelist_tests() ->
      kate_cannot_set_presence,
      alice_cannot_send_iq_result_to_kate,
      alice_cannot_send_error_to_kate,
+     kate_can_use_stream_management,
      alice_can_ping_server,
      kate_cannot_ping_server,
      alice_cannot_ping_other_server,
@@ -90,14 +94,17 @@ required_modules(GroupName) ->
 
 primary_modules(GroupName) ->
     [{mod_presence, #{}},
-     {mod_muc_light, config_parser_helper:mod_config_with_auto_backend(mod_muc_light)},
+     {mod_stream_management,
+      mod_config(mod_stream_management, #{backend => ct_helper:get_internal_database(),
+                                          ack_freq => never})},
+     {mod_muc_light, mod_config_with_auto_backend(mod_muc_light)},
      {mod_filter, #{rules => rules(GroupName)}}].
 
 common_modules() ->
-    [{mod_ping, config_parser_helper:mod_config(mod_ping, #{})}].
+    [{mod_ping, mod_config(mod_ping, #{})}].
 
 rules(whitelist_filtering) ->
-    config_parser_helper:example_mod_filter_rules();
+    example_mod_filter_rules();
 rules(blacklist_filtering) ->
     [#{stanza_name => ~"message",
        sender => #{server => domain_helper:domain(), resource => ~"res1"},
@@ -140,6 +147,9 @@ alice_cannot_send_iq_result_to_kate(Config) ->
 
 alice_cannot_send_error_to_kate(Config) ->
     escalus:fresh_story(Config, [{alice, 1}, {kate, 1}], fun cannot_send_error/2).
+
+kate_can_use_stream_management(Config) ->
+    escalus:fresh_story(Config, [{kate, 1}], fun use_stream_management/1).
 
 %% Whitelist rule 2: Alice and Bob can send to their server
 
@@ -230,6 +240,17 @@ cannot_send_error(Alice, Kate) ->
     escalus:send(Alice, Message),
     [] = escalus:wait_for_stanzas(Alice, 1, 200), % errors are filtered silently
     escalus_assert:has_no_stanzas(Kate).
+
+use_stream_management(Client) ->
+    escalus:send(Client, escalus_stanza:enable_sm()),
+    escalus:assert(is_sm_enabled, escalus:wait_for_stanza(Client)),
+    escalus:send(Client, escalus_stanza:sm_request()),
+    escalus:assert(is_sm_ack, [0], escalus:wait_for_stanza(Client)),
+
+    %% Send and receive one stanza, checking that filtering is enabled as well
+    cannot_ping_server(Client),
+    escalus:send(Client, escalus_stanza:sm_request()),
+    escalus:assert(is_sm_ack, [1], escalus:wait_for_stanza(Client)).
 
 ping_server(Alice) ->
     Request = escalus_stanza:ping_request(escalus_client:server(Alice)),

@@ -60,11 +60,20 @@ config_spec() ->
 
 -spec hooks(mongooseim:host_type()) -> gen_hook:hook_list().
 hooks(HostType) ->
-    [{user_send_packet, HostType, fun ?MODULE:user_send_packet/3, #{}, 10}].
+    [{user_send_packet, HostType, fun ?MODULE:user_send_packet/3, #{}, 30}].
 
 -spec user_send_packet(mongoose_acc:t(), mongoose_c2s_hooks:params(), gen_hook:extra()) ->
     mongoose_c2s_hooks:result().
 user_send_packet(Acc, _Params, #{host_type := HostType}) ->
+    case mongoose_acc:stanza_name(Acc) of
+        Name when Name =:= ~"message"; Name =:= ~"presence"; Name =:= ~"iq" ->
+            filter_stanza(Acc, HostType);
+        _ ->
+            {ok, Acc}
+    end.
+
+-spec filter_stanza(mongoose_acc:t(), mongooseim:host_type()) -> mongoose_c2s_hooks:result().
+filter_stanza(Acc, HostType) ->
     Rules = persistent_term:get({?MODULE, HostType, rules}),
     case match_rules(Rules, Acc) of
         allow ->
