@@ -60,7 +60,7 @@ config_spec() ->
 
 -spec hooks(mongooseim:host_type()) -> gen_hook:hook_list().
 hooks(HostType) ->
-    [{user_send_packet, HostType, fun ?MODULE:user_send_packet/3, #{}, 10}].
+    [{user_send_packet, HostType, fun ?MODULE:user_send_packet/3, #{}, 30}].
 
 -spec user_send_packet(mongoose_acc:t(), mongoose_c2s_hooks:params(), gen_hook:extra()) ->
     mongoose_c2s_hooks:result().
