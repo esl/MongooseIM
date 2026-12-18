@@ -19,7 +19,7 @@
 -export_type([traced_packet/0]).
 
 -type traced_packet() :: {client_to_server, jid:jid() | undefined, exml:element()}
-                         | {server_to_client, jid:jid(), exml:element()}.
+                       | {server_to_client, jid:jid() | undefined, exml:element()}.
 
 -spec start(mongoose_service:options()) -> ok.
 start(_Opts) ->
