@@ -74,6 +74,7 @@ suite() ->
 essential_test_cases() ->
     [create_and_terminate_session,
      cannot_create_session_for_unknown_domain,
+     malformed_stream_from_is_rejected,
      accept_higher_hold_value,
      do_not_accept_0_hold_value,
      options_request,
@@ -210,6 +211,20 @@ cannot_create_session_for_unknown_domain(Config) ->
     %% Assert that no BOSH session was created.
     [] = get_bosh_sessions(),
     wait_helper:wait_until(fun() -> escalus_connection:is_connected(Conn) end, false).
+
+malformed_stream_from_is_rejected(Config) ->
+    {Domain, Path, Client} = get_fusco_connection(Config),
+    Body = escalus_bosh:session_creation_body(rand:uniform(1000000), Domain),
+    Request = Body#xmlel{attrs = (Body#xmlel.attrs)#{~"from" => ~"@invalid"}},
+    try
+        Result = fusco_request(Client, ~"POST", Path, exml:to_iolist(Request)),
+        {{~"200", ~"OK"}, _Headers, RespBody, _, _} = Result,
+        {ok, #xmlel{attrs = Attrs, children = [Error]}} = exml:parse(RespBody),
+        ?assertMatch(#{~"type" := ~"terminate", ~"condition" := ~"remote-stream-error"}, Attrs),
+        escalus:assert(is_stream_error, [~"invalid-from", ~""], Error)
+    after
+        fusco_cp:stop(Client)
+    end.
 
 %% Only the anonymous host type is allowed, so the default domain fails
 cannot_create_session_for_disallowed_host_type(Config) ->

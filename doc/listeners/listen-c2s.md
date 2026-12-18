@@ -46,14 +46,13 @@ Same syntax as for [`auth.methods`](../configuration/auth.md#authmethods) option
 * **Default:** `"reject"`
 * **Example:** `invalid_from_policy = "strip"`
 
-Controls how stanzas with an invalid `from` attribute are handled after session establishment.
-An invalid value is either a malformed JID or a JID that does not match the authenticated session:
-a bare JID must match the user's bare JID, and a full JID must match the session's full JID.
+Controls how MongooseIM handles an invalid `from` attribute in client stream headers and stanzas.
 
 * `reject` - sends an `invalid-from` stream error and closes the connection.
-* `strip` - removes the invalid `from` attribute and processes the stanza as if the client had omitted it.
+* `strip` - treats an invalid `from` as if the client had omitted it.
 
-This option does not affect validation of the `from` attribute in the stream header.
+A JID is invalid if it is malformed or does not match the authenticated user's bare JID.
+In stanzas, a full JID must also match the session's resource.
 
 ## TLS options for C2S
 

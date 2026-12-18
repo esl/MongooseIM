@@ -56,7 +56,6 @@ Also, it implements the state machine for handling incoming data.
 -include("jlib.hrl").
 -include_lib("exml/include/exml_stream.hrl").
 -include("mongoose_bosh.hrl").
--define(ACCUMULATE_PERIOD, 10).
 -define(DEFAULT_HOLD, 1).
 -define(CONCURRENT_REQUESTS, 2).
 -define(DEFAULT_WAIT, 60).
@@ -237,17 +236,12 @@ new_state(Sid, C2SPid, #{inactivity := Inactivity, max_wait := MaxWait,
 %%--------------------------------------------------------------------
 
 -spec accumulate(_, state()) -> fsm_return().
-accumulate(acc_off, #state{pending = Pending} = S) ->
-    NS = S#state{pending = []},
-    {next_state, normal, send_or_store(Pending, NS)};
 accumulate(Event, State) ->
     ?LOG_DEBUG(ls(#{what => bosh_socket_unhandled_event, state_name => accumulate,
                     event => Event}, State)),
     {next_state, accumulate, State}.
 
 -spec normal(_, state()) -> fsm_return().
-normal(acc_off, #state{} = S) ->
-    {next_state, normal, S};
 normal(Event, State) ->
     ?LOG_DEBUG(ls(#{what => bosh_socket_unhandled_event, state_name => normal,
                     event => Event}, State)),
@@ -310,9 +304,10 @@ handle_event({EventTag, Handler, #xmlel{} = Body}, SName, S) ->
     Rid = binary_to_integer(exml_query:attr(Body, <<"rid">>)),
     try
         NNS = handle_stream_event({EventTag, Body, Rid}, Handler, SName, NS),
-        %% TODO: it's the event which determines the next state,
-        %%       this ought to be returned from handle_stream_event
-        determine_next_state(EventTag, SName, NNS)
+        case SName of
+            closing -> {stop, normal, NNS};
+            _ -> {next_state, SName, NNS}
+        end
     catch
         throw:{invalid_rid, TState} ->
             {stop, {shutdown, invalid_rid}, TState};
@@ -323,18 +318,6 @@ handle_event(Event, StateName, State) ->
     ?LOG_DEBUG(ls(#{what => bosh_socket_unhandled_all_state,
                    state_name => StateName, event => Event}, State)),
     {next_state, StateName, State}.
-
-determine_next_state(_EventTag, closing, NNS) ->
-    {stop, normal, NNS};
-determine_next_state(EventTag, SName, NNS) ->
-    case EventTag of
-        _ when EventTag == streamstart; EventTag == restart ->
-            timer:apply_after(?ACCUMULATE_PERIOD,
-                gen_fsm_compat, send_event, [self(), acc_off]),
-            {next_state, accumulate, NNS};
-        _ ->
-            {next_state, SName, NNS}
-    end.
 
 %%--------------------------------------------------------------------
 %% @private
@@ -388,10 +371,17 @@ handle_sync_event(Event, _From, StateName, State) ->
 %% @end
 %%--------------------------------------------------------------------
 
-handle_info({send, #xmlstreamend{} = StreamEnd}, normal = SName,
+%% Keep the opening header and its features or stream error in one BOSH response.
+handle_info({send, #xmlstreamstart{} = Start}, normal, S) ->
+    {next_state, accumulate, store([Start], S)};
+handle_info({send, #xmlel{name = ~"stream:features"} = Features}, accumulate,
             #state{pending = Pending} = S) ->
+    NS = send_or_store(Pending ++ [Features], S#state{pending = []}),
+    {next_state, normal, NS};
+handle_info({send, #xmlstreamend{} = StreamEnd}, SName, #state{pending = Pending} = S)
+  when SName =:= normal; SName =:= accumulate ->
     NS = send_or_store(Pending ++ [StreamEnd], S#state{pending = []}),
-    {next_state, SName, NS};
+    {next_state, normal, NS};
 handle_info({send, Data}, accumulate = SName, #state{} = S) ->
     {next_state, SName, store([Data], S)};
 handle_info({send, Data}, normal = SName, #state{} = S) ->
@@ -860,15 +850,19 @@ get_attr(Attr, Element, Default) ->
             binary_to_integer(Value)
     end.
 
--spec stream_start(binary(), binary()) -> exml_stream:start().
+-spec stream_start(undefined | binary(), binary()) -> exml_stream:start().
+stream_start(undefined, To) ->
+    stream_start(#{~"to" => To});
 stream_start(From, To) ->
+    stream_start(#{~"from" => From, ~"to" => To}).
+
+-spec stream_start(exml:attrs()) -> exml_stream:start().
+stream_start(Attrs) ->
     #xmlstreamstart{name = <<"stream:stream">>,
-                    attrs = #{<<"from">> => From,
-                              <<"to">> => To,
-                              <<"version">> => <<"1.0">>,
-                              <<"xml:lang">> => ?MYLANG,
-                              <<"xmlns">> => ?NS_CLIENT,
-                              <<"xmlns:stream">> => ?NS_STREAM}}.
+                    attrs = Attrs#{<<"version">> => <<"1.0">>,
+                                   <<"xml:lang">> => ?MYLANG,
+                                   <<"xmlns">> => ?NS_CLIENT,
+                                   <<"xmlns:stream">> => ?NS_STREAM}}.
 
 -spec bosh_wrap([any()], rid(), state()) -> {exml:element(), state()}.
 bosh_wrap(Elements, Rid, #state{} = S) ->
@@ -878,6 +872,8 @@ bosh_wrap(Elements, Rid, #state{} = S) ->
             {{bosh_body(S), Stanzas}, S};
         {[#xmlstreamstart{} = StreamStart], Stanzas} ->
             {{bosh_stream_start_body(StreamStart, S), Stanzas}, S};
+        {[#xmlstreamstart{}, #xmlstreamend{}], [#xmlel{name = ~"stream:error"} = Error]} ->
+            {{bosh_stream_error_body(), [Error]}, S};
         {[#xmlstreamend{}], []} ->
             %% No stanzas except stream end - OK.
             {{bosh_stream_end_body(), []}, S};
@@ -963,6 +959,12 @@ bosh_stream_end_body() ->
            attrs = #{<<"type">> => <<"terminate">>,
                      <<"xmlns">> => ?NS_HTTPBIND},
            children = []}.
+
+%% XEP-0206, Section 6: remote-stream-error
+-spec bosh_stream_error_body() -> exml:element().
+bosh_stream_error_body() ->
+    Body = bosh_stream_end_body(),
+    Body#xmlel{attrs = (Body#xmlel.attrs)#{~"condition" => ~"remote-stream-error"}}.
 
 maybe_add_stream_prefix(true, _, Attrs) ->
     Attrs;
