@@ -907,6 +907,12 @@ default_mod_config(mod_inbox) ->
       reset_markers => [<<"displayed">>],
       iqdisc => no_queue,
       max_result_limit => infinity};
+default_mod_config(mod_invites) ->
+    #{access_create_account => account_invite,
+      backend => mnesia,
+      max_invites => infinity,
+      token_expire_seconds => 3600
+     };
 default_mod_config(mod_keystore) ->
     #{ram_key_size => 2048, keys => #{}};
 default_mod_config(mod_last) ->

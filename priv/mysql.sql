@@ -673,3 +673,20 @@ CREATE TABLE blocklist (
     reason TEXT,
     PRIMARY KEY (luser, lserver)
 );
+
+CREATE TABLE invites (
+    token varchar(64) NOT NULL,
+    luser varchar(250) NOT NULL,           -- inviter localpart, '' for server-issued invites
+    lserver varchar(250) NOT NULL,         -- inviter domain; scope of the invite
+    invitee varchar(250) NOT NULL DEFAULT '',
+    account_name varchar(250) NOT NULL DEFAULT '',
+    type character(1) NOT NULL,
+    created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (token(64))
+) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+CREATE INDEX i_invites_lserver_username USING BTREE ON invites(lserver, luser(250));
+CREATE INDEX i_invites_lserver_invitee  USING BTREE ON invites(lserver, invitee(250));
+CREATE INDEX i_invites_lserver_account_name USING BTREE ON invites(lserver, account_name(250));
+CREATE INDEX i_invites_lserver_expires USING BTREE ON invites(lserver, expires);

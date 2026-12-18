@@ -618,3 +618,20 @@ CREATE TABLE blocklist (
     reason TEXT,
     PRIMARY KEY (luser, lserver)
 );
+
+CREATE TABLE invites (
+    token varchar(64) NOT NULL,
+    luser varchar(250) NOT NULL,           -- inviter localpart, '' for server-issued invites
+    lserver varchar(250) NOT NULL,         -- inviter domain; scope of the invite
+    invitee varchar(250) NOT NULL DEFAULT '',
+    account_name varchar(250) NOT NULL DEFAULT '',
+    type character(1) NOT NULL,
+    created_at timestamp NOT NULL DEFAULT now(),
+    expires timestamp NOT NULL DEFAULT now(),
+    PRIMARY KEY (token)
+);
+
+CREATE INDEX i_invites_lserver_luser ON invites (lserver, luser);
+CREATE INDEX i_invites_lserver_invitee ON invites (lserver, invitee);
+CREATE INDEX i_invites_lserver_account_name ON invites (lserver, account_name);
+CREATE INDEX i_invites_lserver_expires ON invites (lserver, expires);

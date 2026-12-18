@@ -39,6 +39,7 @@ all() ->
      {group, push_removal},
      {group, pubsub_removal},
      {group, blocklist_removal},
+     {group, invites_removal},
      {group, removal_failures}
     ].
 
@@ -66,6 +67,7 @@ groups() ->
                          push_removal_keeps_other_domain_subscriptions]},
      {pubsub_removal, [], [pep_removal]},
      {blocklist_removal, [], [blocklist_removal]},
+     {invites_removal, [], [invites_removal]},
      {removal_failures, [], [removal_stops_if_handler_fails]}
     ].
 
@@ -189,7 +191,9 @@ group_to_modules(push_removal) ->
 group_to_modules(pubsub_removal) ->
     [{mod_pubsub, mod_config(mod_pubsub, #{backend => rdbms})}];
 group_to_modules(blocklist_removal) ->
-    [{mod_blocklist, #{backend => rdbms}}].
+    [{mod_blocklist, #{backend => rdbms}}];
+group_to_modules(invites_removal) ->
+    [{mod_invites, #{backend => rdbms}}].
 
 is_internal_or_rdbms() ->
     AuthMods = mongoose_helper:auth_modules(),
@@ -633,6 +637,20 @@ blocklist_removal(Config) ->
         ?assertEqual({ok, <<"Spam">>}, rpc(mim(), mod_blocklist_rdbms, get_block, [HostType, LUser, LServer])),
         run_remove_domain(),
         ?assertEqual(not_found, rpc(mim(), mod_blocklist_rdbms, get_block, [HostType, LUser, LServer]))
+    end).
+
+invites_removal(Config) ->
+    escalus_fresh:story(
+      Config, [{alice, 1}],
+      fun(Alice) ->
+              Domain = domain(),
+              User = escalus_client:username(Alice),
+              invites_helper:create_account_invite(Domain),
+              invites_helper:create_roster_invite({User, Domain}),
+              invites_helper:create_reset_token(Domain, User),
+              ?assertEqual(3, length(invites_helper:list_invites(Domain))),
+              run_remove_domain(),
+              ?assertEqual(0, length(invites_helper:list_invites(Domain)))
     end).
 
 removal_stops_if_handler_fails(Config0) ->

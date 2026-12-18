@@ -1,0 +1,37 @@
+"""
+Allow admin to manage invites.
+"""
+type InvitesAdminMutation @protected @use(modules: ["mod_invites"]) {
+  "Generate Account Creation Invite for given domain."
+  generateInvite(domain: DomainName!, username: String): Invite
+    @protected(type: DOMAIN, args: ["domain"]) @use(args: ["domain"])
+
+  "Cleanup all expired tokens for given domain. Be careful since this will affect traceability and reset max_invites settings."
+  cleanupExpired(domain: DomainName!): Int
+    @protected(type: DOMAIN, args: ["domain"]) @use(args: ["domain"])
+
+  "Delete an invite using the associated token."
+  deleteInviteByToken(domain: DomainName!, token: String!): Boolean
+    @protected(type: DOMAIN, args: ["domain"]) @use(args: ["domain"])
+
+  "Expire all tokens for a given user account, this way they can't be used anymore."
+  expireInvites(user: JID!): Int
+    @protected(type: DOMAIN, args: ["user"]) @use(args: ["user"])
+
+  "Expire a specific invite by associated token."
+  expireInviteByToken(domain: DomainName!, token: String!): Boolean
+    @protected(type: DOMAIN, args: ["domain"]) @use(args: ["domain"])
+
+  "Generate a reset token for a user account, it can be used to reset a lost password."
+  generateResetToken(user: JID!): Invite
+    @protected(type: DOMAIN, args: ["user"]) @use(args: ["user"])
+}
+
+"""
+Allow admin to retrieve information about invites.
+"""
+type InvitesAdminQuery @protected @use(modules: ["mod_invites"]){
+  "List all invites for a given domain."
+  listInvites(domain: DomainName!): [Invite!]
+    @protected(type: DOMAIN, args: ["domain"]) @use(args: ["domain"])
+}

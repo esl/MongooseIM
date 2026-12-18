@@ -122,6 +122,9 @@ Implements [XEP-0363: HTTP File Upload](https://xmpp.org/extensions/xep-0363.htm
 ### [mod_inbox](../modules/mod_inbox.md)
 Implements custom inbox XEP
 
+### [mod_invites](../modules/mod_invites.md)
+An implementation of [XEP-0401: Ad-hoc Account Invitation Generation](https://xmpp.org/extensions/xep-0401.html) and assiocated XEPs [XEP-0379](https://xmpp.org/extensions/xep-0379.html) and [XEP-0445](https://xmpp.org/extensions/xep-0445.html). Lets you create invite URIs to ease connecting with other people or help with onboarding. It allows to let people signup without the need to allow open registration. Furthermore it supports password reset tokens.
+
 ### [mod_global_distrib](../modules/mod_global_distrib.md)
 Enables sharing a single XMPP domain between distinct datacenters (**experimental**).
 
