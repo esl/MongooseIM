@@ -1,3 +1,29 @@
+# [MongooseIM 6.13.0](https://github.com/esl/MongooseIM/releases/tag/6.13.0) - 2026-12-18
+
+## Highlights
+- Administrators can now filter stanzas sent by local users with `mod_filter`.
+- Client stream headers now follow `invalid_from_policy`. By default, MongooseIM rejects invalid `from` values.
+- GraphQL now consistently checks permissions for the selected operations.
+
+## Added
+- `mod_filter` rules to allow or deny messages, presence and IQ stanzas by stanza type, sender and recipient (#4849, #4854)
+
+## Changed
+- Extended `invalid_from_policy` to client stream openings and restarts (#4853)
+
+## Fixed
+- Corrected GraphQL operation selection, HTTP error responses for invalid requests, and permission checks (#4851)
+- Restricted the GraphQL `sendStanza` mutation to `message`, `presence` and `iq` stanzas (#4852)
+
+## Commits, merged PRs and closed issues
+- [List of merged PRs](https://github.com/esl/MongooseIM/pulls?q=is%3Apr+is%3Amerged+base%3Amaster+milestone%3A6.13.0)
+
+- [List of closed issues](https://github.com/esl/MongooseIM/issues?q=is%3Aissue+is%3Aclosed+closed%3A2026-12-09..2026-12-18)
+
+- [Repository history for this release](https://github.com/esl/MongooseIM/graphs/contributors?from=2026-12-09&to=2026-12-18&type=c)
+
+- [List of merged PRs based on merge date](https://github.com/esl/MongooseIM/pulls?q=is%3Apr+is%3Amerged+base%3Amaster+milestone%3A6.13.0+merged%3A2026-12-09..2026-12-18)
+
 # [MongooseIM 6.12.0](https://github.com/esl/MongooseIM/releases/tag/6.12.0) - 2026-12-09
 
 ## Highlights

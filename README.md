@@ -1,10 +1,10 @@
 # MongooseIM platform
 
 [![GitHub release](https://img.shields.io/github/release/esl/MongooseIM.svg)](https://github.com/esl/MongooseIM/releases)
-[![CircleCI](https://dl.circleci.com/status-badge/img/gh/esl/MongooseIM/tree/rel-6.12.svg?style=shield)](https://app.circleci.com/pipelines/github/esl/MongooseIM?branch=rel-6.12)
-[![Codecov](https://codecov.io/gh/esl/MongooseIM/branch/rel-6.12/graph/badge.svg)](https://app.codecov.io/gh/esl/MongooseIM/tree/rel-6.12)
-[![GitHub Actions](https://github.com/esl/MongooseIM/actions/workflows/ci.yml/badge.svg?branch=rel-6.12)](https://github.com/esl/MongooseIM/actions/workflows/ci.yml?query=branch%3Arel-6.12)
-[![Coveralls](https://coveralls.io/repos/github/esl/MongooseIM/badge.svg?branch=rel-6.12)](https://coveralls.io/github/esl/MongooseIM?branch=rel-6.12)
+[![CircleCI](https://dl.circleci.com/status-badge/img/gh/esl/MongooseIM/tree/rel-6.13.svg?style=shield)](https://app.circleci.com/pipelines/github/esl/MongooseIM?branch=rel-6.13)
+[![Codecov](https://codecov.io/gh/esl/MongooseIM/branch/rel-6.13/graph/badge.svg)](https://app.codecov.io/gh/esl/MongooseIM/tree/rel-6.13)
+[![GitHub Actions](https://github.com/esl/MongooseIM/actions/workflows/ci.yml/badge.svg?branch=rel-6.13)](https://github.com/esl/MongooseIM/actions/workflows/ci.yml?query=branch%3Arel-6.13)
+[![Coveralls](https://coveralls.io/repos/github/esl/MongooseIM/badge.svg?branch=rel-6.13)](https://coveralls.io/github/esl/MongooseIM?branch=rel-6.13)
 
 * [Getting started](https://esl.github.io/MongooseDocs/latest/getting-started/Installation/)
 * [Developer's guide](https://esl.github.io/MongooseDocs/latest/developers-guide/Testing-MongooseIM/)
@@ -63,6 +63,7 @@ Check out our test results:
 See the documentation for the latest releases:
 
 * [Master](https://esl.github.io/MongooseDocs/latest/)
+* [6.13.0](https://esl.github.io/MongooseDocs/6.13.0/)
 * [6.12.0](https://esl.github.io/MongooseDocs/6.12.0/)
 * [6.11.0](https://esl.github.io/MongooseDocs/6.11.0/)
 * [6.10.0](https://esl.github.io/MongooseDocs/6.10.0/)
