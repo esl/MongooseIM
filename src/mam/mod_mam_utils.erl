@@ -244,16 +244,27 @@ maybe_log_deprecation(_IQ) ->
 %% @doc Return true, if the first element points on `By'.
 -spec is_arcid_elem_for(ElemName :: binary(), exml:element(), By :: binary()) -> boolean().
 is_arcid_elem_for(<<"archived">>, #xmlel{name = <<"archived">>,
-                                        attrs = #{<<"by">> := By}}, By) ->
-    true;
+                                        attrs = #{<<"by">> := ElemBy}}, By) ->
+    is_same_jid(ElemBy, By);
 is_arcid_elem_for(<<"stanza-id">>,
                   #xmlel{name = <<"stanza-id">>,
-                         attrs = #{<<"by">> := By,
+                         attrs = #{<<"by">> := ElemBy,
                                    <<"xmlns">> := ?NS_STANZAID}},
                   By) ->
-    true;
+    is_same_jid(ElemBy, By);
 is_arcid_elem_for(_, _, _) ->
     false.
+
+%% The 'by' attribute is provided by the client, so it might be a different
+%% spelling of the same JID.
+-spec is_same_jid(binary(), binary()) -> boolean().
+is_same_jid(Bin, Bin) ->
+    true;
+is_same_jid(Bin1, Bin2) ->
+    case {jid:from_binary(Bin1), jid:from_binary(Bin2)} of
+        {#jid{} = JID1, #jid{} = JID2} -> jid:are_equal(JID1, JID2);
+        _ -> false
+    end.
 
 -spec replace_arcid_elem(ElemName :: binary(), By :: binary(), Id :: binary(),
                          Packet :: exml:element()) -> exml:element().

@@ -902,7 +902,8 @@ can_send_broadcasts(Role, StateData) ->
     or not (StateData#state.config)#config.moderated.
 
 broadcast_room_packet(From, FromNick, Role, RMess, StateData) ->
-    #routed_message{packet = Packet, stable_stanza_id = StableID} = RMess,
+    #routed_message{packet = RoutedPacket, stable_stanza_id = StableID} = RMess,
+    Packet = strip_room_only_elements(RoutedPacket, StateData#state.jid),
     TS = erlang:system_time(microsecond),
     Affiliation = get_affiliation(From, StateData),
     EventData = #{from_nick => FromNick, from_jid => From,
@@ -1713,10 +1714,44 @@ filter_presence(#xmlel{name = <<"presence">>, attrs = Attrs, children = Els}) ->
                 (#xmlel{} = El) ->
                      case exml_query:attr(El, <<"xmlns">>, <<>>) of
                          <<?NS_MUC_S, _/binary>> -> false;
+                         ?NS_HATS -> false;
+                         ?NS_OCCUPANT_ID -> false;
                          _ -> true
                      end
              end, Els),
     #xmlel{name = <<"presence">>, attrs = Attrs, children = FEls}.
+
+%% @doc Remove the elements from a message of an occupant that only the room
+%% may add. Otherwise, the occupant could claim the real JID of someone else,
+%% or choose the timestamp or the stanza ID of its message.
+-spec strip_room_only_elements(exml:element(), jid:jid()) -> exml:element().
+strip_room_only_elements(#xmlel{children = Els} = Packet, RoomJID) ->
+    Packet#xmlel{children = [El || El <- Els, not is_room_only_element(El, RoomJID)]}.
+
+-spec is_room_only_element(exml:child(), jid:jid()) -> boolean().
+is_room_only_element(#xmlel{name = <<"x">>, attrs = #{<<"xmlns">> := ?NS_MUC_USER}}, _) ->
+    true;
+is_room_only_element(#xmlel{name = <<"occupant-id">>,
+                            attrs = #{<<"xmlns">> := ?NS_OCCUPANT_ID}}, _) ->
+    true;
+is_room_only_element(#xmlel{name = <<"stanza-id">>,
+                            attrs = #{<<"xmlns">> := ?NS_STANZAID, <<"by">> := By}}, RoomJID) ->
+    is_same_jid(By, RoomJID);
+is_room_only_element(#xmlel{name = <<"delay">>,
+                            attrs = #{<<"xmlns">> := ?NS_DELAY, <<"from">> := From}}, RoomJID) ->
+    is_same_jid(From, RoomJID);
+is_room_only_element(#xmlel{name = <<"x">>,
+                            attrs = #{<<"xmlns">> := ?NS_DELAY91, <<"from">> := From}}, RoomJID) ->
+    is_same_jid(From, RoomJID);
+is_room_only_element(_, _) ->
+    false.
+
+-spec is_same_jid(binary(), jid:jid()) -> boolean().
+is_same_jid(Bin, JID) ->
+    case jid:from_binary(Bin) of
+        error -> false;
+        BinJID -> jid:are_equal(BinJID, JID)
+    end.
 
 
 -spec strip_status(exml:element()) -> exml:element().
@@ -4406,7 +4441,7 @@ route_nick_message(#routed_nick_message{decide = continue_delivery, allow_pm = t
     StateData;
 route_nick_message(#routed_nick_message{decide = continue_delivery, allow_pm = true,
     online = true, packet = Packet, from = From, jid = ToJID}, StateData) ->
-    Packet1 = maybe_add_x_element(Packet),
+    Packet1 = maybe_add_x_element(strip_room_only_elements(Packet, StateData#state.jid)),
     {ok, #user{nick = FromNick}} = maps:find(jid:to_lower(From),
         StateData#state.users),
     mongoose_router:route(

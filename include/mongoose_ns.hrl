@@ -68,6 +68,8 @@
 -define(NS_PUSH,                <<"urn:xmpp:push:0">>). % Push Notifications v0.2.1
 -define(NS_PUSH_SUMMARY,        <<"urn:xmpp:push:summary">>).
 -define(NS_STANZAID,            <<"urn:xmpp:sid:0">>).
+-define(NS_OCCUPANT_ID,         <<"urn:xmpp:occupant-id:0">>).
+-define(NS_HATS,                <<"urn:xmpp:hats:0">>).
 -define(NS_RECEIPTS,            <<"urn:xmpp:receipts">>).
 
 -define(NS_HINTS,               <<"urn:xmpp:hints">>).

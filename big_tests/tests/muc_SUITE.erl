@@ -242,6 +242,7 @@ groups() ->
                                  subject,
                                  no_subject,
                                  send_to_all,
+                                 room_only_elements_are_removed,
                                  member_must_not_send_service_messages,
                                  send_and_receive_private_message_client_with_x_elem,
                                  send_and_receive_private_message_client_without_x_elem,
@@ -2830,6 +2831,68 @@ send_to_all(ConfigIn) ->
         Id = exml_query:attr(KateStanza, <<"id">>),
         escalus_assert:has_no_stanzas(Bob),
         escalus_assert:has_no_stanzas(Kate)
+    end).
+
+room_only_elements_are_removed(ConfigIn) ->
+    UserSpecs = [{alice, 1}, {bob, 1}, {kate, 1}],
+    story_with_room(ConfigIn, [], UserSpecs, fun(Config, Alice, Bob, Kate) ->
+        Room = ?config(room, Config),
+        RoomJID = room_address(Room),
+        MucUser = #xmlel{name = <<"x">>, attrs = #{<<"xmlns">> => ?NS_MUC_USER},
+                         children = [#xmlel{name = <<"item">>,
+                                            attrs = #{<<"jid">> => <<"forged@localhost">>}}]},
+        OccupantId = #xmlel{name = <<"occupant-id">>,
+                            attrs = #{<<"xmlns">> => <<"urn:xmpp:occupant-id:0">>,
+                                      <<"id">> => <<"forged">>}},
+        Hats = #xmlel{name = <<"hats">>, attrs = #{<<"xmlns">> => <<"urn:xmpp:hats:0">>}},
+        ElementsWithJid =
+            [#xmlel{name = Name, attrs = #{<<"xmlns">> => NS, Attr => JID, <<"id">> => <<"forged">>,
+                                           <<"stamp">> => <<"2001-09-09T01:46:40Z">>}}
+             || JID <- [RoomJID, string:uppercase(RoomJID)],
+                {Name, NS, Attr} <- [{<<"stanza-id">>, <<"urn:xmpp:sid:0">>, <<"by">>},
+                                     {<<"delay">>, <<"urn:xmpp:delay">>, <<"from">>},
+                                     {<<"x">>, <<"jabber:x:delay">>, <<"from">>}]],
+        Forge = fun(#xmlel{children = Children} = Stanza, Els) ->
+                        Stanza#xmlel{children = Children ++ Els}
+                end,
+        IsForged = fun(#xmlel{attrs = Attrs} = El) ->
+                           El =:= Hats orelse El =:= MucUser orelse El =:= OccupantId orelse
+                               maps:get(<<"id">>, Attrs, undefined) =:= <<"forged">>;
+                      (_) -> false
+                   end,
+        AssertNotForged = fun(#xmlel{children = Children}) ->
+                                  ?assertEqual([], lists:filter(IsForged, Children))
+                          end,
+
+        escalus:send(Bob, stanza_muc_enter_room(Room, nick(Bob))),
+        escalus:wait_for_stanzas(Bob, 2),
+        escalus:send(Kate, Forge(stanza_muc_enter_room(Room, nick(Kate)),
+                                 [MucUser, OccupantId, Hats])),
+        AssertNotForged(escalus:wait_for_stanza(Bob)),
+        escalus:wait_for_stanzas(Kate, 3),
+
+        Forged = [MucUser, OccupantId | ElementsWithJid],
+        escalus:send(Kate, Forge(escalus_stanza:groupchat_to(RoomJID, <<"Hi all">>), Forged)),
+        GroupchatMsg = escalus:wait_for_stanza(Bob),
+        escalus:assert(is_groupchat_message, [<<"Hi all">>], GroupchatMsg),
+        AssertNotForged(GroupchatMsg),
+        escalus:wait_for_stanza(Kate),
+
+        PrivateTo = room_address(Room, nick(Bob)),
+        escalus:send(Kate, Forge(escalus_stanza:chat_to(PrivateTo, <<"Hi Bob">>), Forged)),
+        PrivateMsg = escalus:wait_for_stanza(Bob),
+        escalus:assert(is_chat_message, [<<"Hi Bob">>], PrivateMsg),
+        AssertNotForged(PrivateMsg),
+        ?assertMatch(#xmlel{children = []},
+                     exml_query:subelement_with_name_and_ns(PrivateMsg, <<"x">>, ?NS_MUC_USER)),
+
+        %% The history contains only the delay added by the room
+        escalus:send(Alice, stanza_muc_enter_room(Room, nick(Alice))),
+        escalus:wait_for_stanzas(Alice, 3),
+        HistoryMsg = escalus:wait_for_stanza(Alice),
+        escalus:assert(is_groupchat_message, [<<"Hi all">>], HistoryMsg),
+        AssertNotForged(HistoryMsg),
+        ?assertMatch([_], exml_query:subelements(HistoryMsg, <<"delay">>))
     end).
 
 acl_deny(ConfigIn) ->
