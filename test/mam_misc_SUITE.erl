@@ -15,6 +15,7 @@
 all() ->
     [
      test_encode_decode_functionality,
+     stanza_id_with_same_jid_is_replaced,
      {group, should_archive}
     ].
 
@@ -61,6 +62,19 @@ test_encode_decode_functionality(_Config) ->
             ct:fail("Failed to encode/decode some of the JIDs,"
                     " see test suite logs for more details", [])
     end.
+
+stanza_id_with_same_jid_is_replaced(_Config) ->
+    StanzaId = fun(By, Id) ->
+                       #xmlel{name = <<"stanza-id">>,
+                              attrs = #{<<"xmlns">> => ?NS_STANZAID, <<"by">> => By, <<"id">> => Id}}
+               end,
+    Room = <<"room@muc.localhost">>,
+    Kept = [StanzaId(<<"alice@localhost">>, <<"1">>), StanzaId(<<"invalid@@jid">>, <<"2">>)],
+    Forged = [StanzaId(Room, <<"3">>), StanzaId(<<"Room@MUC.localhost">>, <<"4">>)],
+    Packet = #xmlel{name = <<"message">>, children = Forged ++ Kept},
+    #xmlel{children = Children} =
+        mod_mam_utils:replace_arcid_elem(<<"stanza-id">>, Room, <<"new">>, Packet),
+    ?assertEqual(Kept ++ [StanzaId(Room, <<"new">>)], Children).
 
 non_messages_are_always_false(_) ->
     NonMsgPacket = ?LET({T, Attrs, Children},
