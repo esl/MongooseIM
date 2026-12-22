@@ -245,6 +245,11 @@
 
 [modules.mod_carboncopy]
 
+{{#mod_scheduled_messages}}
+[modules.mod_scheduled_messages]
+{{{mod_scheduled_messages}}}
+{{/mod_scheduled_messages}}
+
 {{{instrumentation}}}
 
 [shaper.normal]
