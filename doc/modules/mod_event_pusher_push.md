@@ -131,6 +131,8 @@ If the selected content cannot be built from the stanza, the notification is **n
 This example configuration enables the module with the RDBMS backend, and using a virtual pubsub host.
 Push notifications are not sent for any messages with a `no-store` processing hint.
 For other messages with non-empty body, they are sent when the recipient is either offline, or online with only inactive sessions selected for delivery.
+They are also sent for each unacknowledged message when a session with [stream management][XEP-0198] loses its connection. Without the `unack_msg` condition, the user is not notified until the session expires.
+Incoming calls, i.e. [Jingle Message Initiation][XEP-0353] `propose` elements, usually have no body, so they need a separate rule with `"jingle"` content. Without this rule, a call does not wake up a mobile device.
 
 ```toml
 [modules.mod_event_pusher.push]
@@ -149,6 +151,15 @@ For other messages with non-empty body, they are sent when the recipient is eith
     ]
     action = "push"
     content = "message"
+
+  [[modules.mod_event_pusher.push.rules]]
+    conditions = [
+      { event = "msg", jingle = true, user_status = "offline" },
+      { event = "msg", jingle = true, user_status = "online", client_state = "inactive" },
+      { event = "unack_msg", jingle = true }
+    ]
+    action = "push"
+    content = "jingle"
 ```
 
 ## Virtual PubSub hosts
@@ -222,6 +233,8 @@ For regular chat and groupchat messages, both provided plugins send push notific
 
 * Recipient has no online sessions selected for delivery.
 * Recipient has one or more online sessions selected for delivery, but [`mod_csi`](./mod_csi.md) is enabled, and all these sessions are in the `inactive` CSI state.
+
+Messages without a body are not pushed by either plugin. This includes [Jingle Message Initiation][XEP-0353], so incoming calls are not pushed. To push them, use [rules](#modulesmod_event_pusherpushrules) instead of a plugin.
 
 ### Custom plugins
 
